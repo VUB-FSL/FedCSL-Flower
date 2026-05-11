@@ -36,32 +36,21 @@ def load_child_dataset():
     return data
 
 
-def split_unequal(data, m, seed=42):
+def split_unequal(data, m):
     """
-    Divide data en m partes con tamaños desiguales según Eq.(11) del paper.
-    Mismo orden que split_dataset.m de MATLAB.
+    Replica split_dataset.m exactamente.
+    Sin shuffle — corta secuencialmente en bloques de tamaño aritmetico.
     """
-    rng = np.random.default_rng(seed)
-    idx = rng.permutation(data.shape[0])
-    data = data[idx]
-
     n = data.shape[0]
     n_c1 = n // (2 * m)
-    if m > 1:
-        step = 2 * (n - m * n_c1) // (m * (m - 1))
-    else:
-        step = 0
+    d = (2 * (n - m * n_c1)) // (m * (m - 1)) if m > 1 else 0
 
     splits = []
     pos = 0
     for k in range(m):
-        size_k = n_c1 + step * k
-        splits.append(data[pos : pos + size_k])
+        size_k = n_c1 + d * k
+        splits.append(data[pos: pos + size_k])
         pos += size_k
-
-    # el último cliente se lleva las muestras restantes
-    if pos < n:
-        splits[-1] = np.vstack([splits[-1], data[pos:]])
 
     return splits
 
@@ -85,7 +74,7 @@ def main():
     print("    ✅ Dataset cargado correctamente")
 
     # split
-    datasets = split_unequal(data, N_CLIENTS, seed=SEED)
+    datasets = split_unequal(data, N_CLIENTS) # nueva funcion split_unequal que replica exactamente split_dataset.m
     sizes = [d.shape[0] for d in datasets]
     print(f"\n[2] Split en {N_CLIENTS} clientes: tamaños = {sizes}")
     assert sum(sizes) == 5000, "Las muestras deben sumar 5000"
