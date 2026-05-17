@@ -79,7 +79,7 @@ def _train_round1(
     Step 1-1 + 1-2: HITON-PC para todas las variables + calcular peso w_k.
     Devuelve CN_mask aplanada + w_k como métrica.
     """
-    print(f"  [Cliente {client_idx}] R1 — HITON-PC ({dataset.shape[0]} muestras)...")
+    print(f"  [Cliente {client_idx}] R1 iniciando ({dataset.shape[0]} muestras)...")
 
     pvals_all = []
     cn_mask   = np.zeros((n_vars, n_vars), dtype=np.float32)
@@ -91,7 +91,7 @@ def _train_round1(
         pvals_all.extend(pvals_i[i:].tolist())
 
     w_k = bridge.calculate_weight(np.array(pvals_all), alpha)
-    print(f"  [Cliente {client_idx}] peso={w_k:.4f}, vecinos={int(cn_mask.sum())}")
+    print(f"  [Cliente {client_idx}] R1 listo — peso={w_k:.4f}")
 
     arrays  = ArrayRecord([cn_mask.flatten()])
     metrics = MetricRecord({"weight": w_k, "num-examples": float(dataset.shape[0])})
@@ -108,9 +108,11 @@ def _train_round2( msg,bridge, dataset, n_vars, client_idx):
     skeleton_flat = msg.content["arrays"].to_numpy_ndarrays()[0]
     skeleton      = skeleton_flat.reshape(n_vars, n_vars)
 
-    print(f"  [Cliente {client_idx}] R2 — hill-climbing local...")
+    print(f"  [Cliente {client_idx}] R2 iniciando...")
+
     A_k = bridge.hill_climb(dataset, skeleton)
-    print(f"  [Cliente {client_idx}] {int(A_k.sum())} edges orientados")
+    
+    print(f"  [Cliente {client_idx}] R2 listo — {int(A_k.sum())} edges")
 
     arrays  = ArrayRecord([A_k.astype(np.float32).flatten()])
     metrics = MetricRecord({"oriented-edges": float(A_k.sum()), "num-examples": float(dataset.shape[0])})

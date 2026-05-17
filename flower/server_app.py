@@ -65,10 +65,8 @@ def main(grid: Grid, context: Context) -> None:
         print(f"  F1        = {metrics['F1']:.4f}")
         print(f"  Precision = {metrics['precision']:.4f}")
         print(f"  Recall    = {metrics['recall']:.4f}")
+        print(f"  Tiempo    = {int(context.run_config.get('num-server-rounds', 2))} rondas")
         print("=" * 60)
-        print("\nBaseline (fedcsl_centralized.py):")
-        print("  SHD=3, F1=0.9583, Precision=1.0000, Recall=0.9200")
-
 
 # ══════════════════════════════════════════════════════════════════════════════
 # FedCSLStrategy
@@ -137,51 +135,49 @@ class FedCSLStrategy(FedAvg):
         for result in replies:
             arrays  = result.content["arrays"].to_numpy_ndarrays()
             metrics = result.content["metrics"]
+            cn_mask = arrays[0].reshape(self.n_vars, self.n_vars)
 
-            cn_flat = arrays[0]
             w_k     = float(metrics["weight"])
-
-            cn_mask = cn_flat.reshape(self.n_vars, self.n_vars)
             pc_k    = [
                 set(np.where(cn_mask[i] > 0.5)[0].tolist())
                 for i in range(self.n_vars)
             ]
 
             PCs_all.append(pc_k)
-            weights.append(w_k)
-            print(f"  Cliente: peso={w_k:.4f}, vecinos={int(cn_mask.sum())}")
+            weights.append(w_k) 
 
         W = np.array(weights)
         self._weights = W
         self._PCs     = PCs_all
-        print(f"  Pesos: {np.round(W, 4)}")
+        print(f"  [Server R1] Pesos: {np.round(W, 4)}")
 
         # Steps 1-3, 1-4, Step 2
         causal_adjs    = aggregate_neighbors(PCs_all, W, self.n_vars)
         TGS            = build_tgs(causal_adjs, self.n_vars)
         self._skeleton = correct_asymmetric_edges(TGS, W, PCs_all, self.n_vars, len(PCs_all))
         n_edges        = int(self._skeleton.sum() / 2)
-        print(f"  Skeleton: {n_edges} edges")
+        print(f"  [Server R1] Skeleton: {n_edges} edges")
 
         return ArrayRecord([self._skeleton.astype(np.float32)]), MetricRecord({"n_edges": float(n_edges)})
+
 
 
     # ── ronda 2 ───────────────────────────────────────────────────────────────
 
     def _aggregate_round2(self, replies):
-        print(f"\n[Server R2] Agregando orientaciones...")
+        print(f"\n  [Server R2] Agregando orientaciones...")
 
         As = []
         for result in replies:
             arrays = result.content["arrays"].to_numpy_ndarrays()
             A_k    = arrays[0].reshape(self.n_vars, self.n_vars)
             As.append(A_k)
-            print(f"  Cliente: {int(A_k.sum())} edges orientados")
-
+            
         self._dag = aggregate_orientations(As, self._weights)
-        print(f"  DAG final: {int(self._dag.sum())} edges dirigidos")
+        print(f"  [Server R2] DAG final: {int(self._dag.sum())} edges dirigidos")
 
         return ArrayRecord([self._dag.astype(np.float32)]), MetricRecord({"dag_edges": float(int(self._dag.sum()))})
+
 
     
     def configure_evaluate(self, server_round: int, arrays, config, grid):
