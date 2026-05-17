@@ -9,9 +9,17 @@ FedCSL tiene exactamente 2 rondas:
 """
 
 import numpy as np
-from flwr.app import ArrayRecord, Context, MessageType, MetricRecord, RecordDict
+from flwr.app import (
+    ArrayRecord,
+    ConfigRecord,
+    Context,
+    Message,
+    MessageType,
+    MetricRecord,
+    RecordDict,
+)
 from flwr.serverapp import Grid, ServerApp
-from flwr.serverapp.strategy import FedAvg
+from flwr.serverapp.strategy import FedAvg, Strategy
 
 from flower.task import (
     aggregate_neighbors,
@@ -72,7 +80,7 @@ def main(grid: Grid, context: Context) -> None:
 # FedCSLStrategy
 # ══════════════════════════════════════════════════════════════════════════════
 
-class FedCSLStrategy(FedAvg):
+class FedCSLStrategy(Strategy):
     """
     Strategy custom para FedCSL.
 
@@ -81,11 +89,7 @@ class FedCSLStrategy(FedAvg):
     """
 
     def __init__(self, n_vars, n_clients, alpha=0.01, max_k=3, ground_truth=None):
-        super().__init__(
-            fraction_train=1.0,
-            min_train_nodes=n_clients,
-            min_available_nodes=n_clients,
-        )
+        super().__init__()
         self.n_vars       = n_vars
         self.n_clients    = n_clients
         self.alpha        = alpha
@@ -99,9 +103,8 @@ class FedCSLStrategy(FedAvg):
     # ── configure_train: qué mandamos a los clientes en cada ronda ────────────
 
     def configure_train(self, server_round, arrays, config, grid):
-        from flwr.app import MessageType, RecordDict
-
         node_ids = list(grid.get_node_ids())
+
         config["server-round"] = server_round
         config["round"]  = server_round
         config["alpha"]  = self.alpha
@@ -109,12 +112,22 @@ class FedCSLStrategy(FedAvg):
         config["n_vars"] = float(self.n_vars)
 
         out_arrays = ArrayRecord([np.array([])]) if server_round == 1 \
-                     else ArrayRecord([self._skeleton.astype(np.float32)])
+                    else ArrayRecord([self._skeleton.astype(np.float32)])
 
-        record = RecordDict(
-            {self.arrayrecord_key: out_arrays, self.configrecord_key: config}
-        )
-        return self._construct_messages(record, node_ids, MessageType.TRAIN)
+        # En vez de _construct_messages, lo hacemos a mano:
+        messages = []
+        for nid in node_ids:
+            content = RecordDict({
+                "arrays": out_arrays,
+                "config": ConfigRecord(config),
+            })
+            messages.append(Message(
+                content=content,
+                message_type=MessageType.TRAIN,
+                dst_node_id=nid,
+                group_id=str(server_round),
+            ))
+        return messages
 
     # ── aggregate_train: qué hacemos con las respuestas de los clientes ───────
 
