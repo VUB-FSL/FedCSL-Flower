@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fedcsl-flower"
+version = "1.0.0"
+description = "FedCSL: Federated Causal Structure Learning with Flower"
+license = "Apache-2.0"
+dependencies = [
+    "flwr[simulation]>=1.29.0",
+    "numpy>=1.24.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
+
+[tool.flwr.app]
+publisher = "kamil"
+
+[tool.flwr.app.components]
+serverapp = "flower.server_app:app"
+clientapp = "flower.client_app:app"
+
+[tool.flwr.app.config]
+num-server-rounds = 2
+alpha = 0.01
+max-k = 3
+n-clients = 5
