@@ -55,6 +55,12 @@ pip install -e .
 Benchmark data (`data/benchmarks/`) ships with the repo, so no downloads are
 needed for `sachs` / `child` / `alarm`.
 
+> **`import matlab.engine` fails?** A stray pip package named `matlab`
+> (`…/site-packages/matlab.py`) shadows the real engine. Remove it
+> (`python -m pip uninstall -y matlab`) and reinstall the MATLAB Engine API from
+> `<matlabroot>/extern/engines/python`. The runner prints this exact hint when
+> the engine isn't importable.
+
 ---
 
 ## Run
