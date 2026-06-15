@@ -4,8 +4,8 @@ Mirrors FedDAG's runner but much smaller: FedCSL has no Augmented-Lagrangian /
 SEM-optimisation knobs, so the config and CSV columns are a direct subset.
 
 What it does:
-  1. Launches `flwr run` for a given config (output-dir → an absolute path so the
-     server saves dag_final.npy / test.npy there; num_supernodes = num-clients).
+    1. Launches `flwr run` for a given config (output-dir -> an absolute path so the
+         server saves dag_final.npy / test.npy there; num-supernodes = num-clients).
   2. Computes metrics from the saved .npy via MetricsDAG (same metric as FedDAG).
   3. Assigns auto exp_id / model_id, writes results/<machine>/{experiments,results}.csv
      and moves the .npy into models/<machine>/dag_<id>.npy / test_<id>.npy.
@@ -19,6 +19,7 @@ Run:
 
 import argparse
 import csv
+import importlib
 import os
 import shutil
 import subprocess
@@ -191,10 +192,9 @@ def _kill_stale_flower() -> None:
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _flwr_exe() -> str:
-    """Prefer the flwr executable next to the running Python (conda env), else PATH."""
-    cand = Path(sys.executable).parent / ("flwr.exe" if sys.platform == "win32" else "flwr")
-    return str(cand) if cand.exists() else "flwr"
+def _flwr_cmd_prefix() -> list[str]:
+    """Execute Flower CLI in the current interpreter to avoid launcher mismatch."""
+    return [sys.executable, "-c", "from flwr.cli.app import app; app()"]
 
 
 def _run_config_str(cfg: dict) -> str:
@@ -206,16 +206,56 @@ def _run_config_str(cfg: dict) -> str:
     return " ".join(parts)
 
 
+def _matlab_engine_issue() -> str | None:
+    """Return a human-readable MATLAB engine setup error, or None if OK."""
+    try:
+        import matlab.engine  # noqa: F401
+        return None
+    except Exception as exc:
+        hint = (
+            "MATLAB Engine API for Python is not importable. "
+            "Install it from your MATLAB root: "
+            "<matlabroot>/extern/engines/python (python setup.py install)."
+        )
+        try:
+            matlab_mod = importlib.import_module("matlab")
+            matlab_file = str(getattr(matlab_mod, "__file__", ""))
+            if matlab_file.lower().endswith("site-packages\\matlab.py"):
+                hint = (
+                    "Detected conflicting pip package 'matlab' at "
+                    f"{matlab_file}. Remove it with `python -m pip uninstall -y matlab`, "
+                    "then install MATLAB Engine API from your MATLAB root "
+                    "(<matlabroot>/extern/engines/python)."
+                )
+        except Exception:
+            pass
+        return f"{hint} [details: {exc}]"
+
+
 def run_once(cfg: dict, verbose: bool = True) -> tuple[int, str, float]:
     """Run one `flwr run` with the given (hyphen-keyed) config. Returns (exit, output, elapsed)."""
+    matlab_issue = _matlab_engine_issue()
+    if matlab_issue:
+        print(f"  [ERROR] {matlab_issue}")
+        return 2, matlab_issue, 0.0
+
     _kill_stale_flower()
     num_clients = int(cfg.get("num-clients", 5))
     run_cfg = dict(cfg)
     run_cfg["output-dir"] = PROJECT_DIR.replace("\\", "/")
 
-    cmd = [_flwr_exe(), "run", ".", "--stream",
-           "--federation-config", f"options.num-supernodes={num_clients}",
-           "--run-config", _run_config_str(run_cfg)]
+    # MATLAB engine is process-local and expensive to boot. Running one
+    # ClientApp actor at a time avoids multiple concurrent engine startups.
+    host_cpus = max(1, os.cpu_count() or 1)
+    fed_cfg = [
+        f"num-supernodes={num_clients}",
+        f"client-resources-num-cpus={host_cpus}",
+    ]
+
+    cmd = _flwr_cmd_prefix() + ["run", ".", "local-simulation", "--stream"]
+    for item in fed_cfg:
+        cmd += ["--federation-config", item]
+    cmd += ["--run-config", _run_config_str(run_cfg)]
     print(">>> CMD:", " ".join(cmd))
 
     env = os.environ.copy()
@@ -223,6 +263,10 @@ def run_once(cfg: dict, verbose: bool = True) -> tuple[int, str, float]:
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUNBUFFERED"] = "1"
     env["FEDCSL_OUTPUT_DIR"] = PROJECT_DIR
+    py_dir = str(Path(sys.executable).parent)
+    scripts_dir = str(Path(py_dir) / "Scripts")
+    env_path = env.get("PATH", "")
+    env["PATH"] = os.pathsep.join([scripts_dir, py_dir, env_path])
 
     t0, lines, exit_code, proc = time.time(), [], -1, None
     try:
@@ -238,7 +282,8 @@ def run_once(cfg: dict, verbose: bool = True) -> tuple[int, str, float]:
         exit_code = proc.returncode
     except subprocess.TimeoutExpired:
         if proc:
-            proc.kill(); proc.wait()
+            proc.kill()
+            proc.wait()
         print("  [TIMEOUT] experiment cancelled")
     except Exception as exc:
         print(f"  [ERROR] {exc}")

@@ -71,7 +71,7 @@ Override config on the command line (note: `num-clients` must match
 ```bash
 flwr run . --stream \
   --run-config "dataset=child num-clients=5 num-samples=1000 partition-scheme=unequal" \
-  --federation-config "options.num-supernodes=5"
+   --federation-config "num-supernodes=5"
 ```
 
 This saves `dag_final.npy` + `test.npy` to the project root and prints the final

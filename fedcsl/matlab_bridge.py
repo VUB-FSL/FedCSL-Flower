@@ -35,7 +35,10 @@ class MatlabBridge:
             Ejemplo: r"C:\\Users\\kamil\\...\\FedCSL-Flower\\matlab_src"
         """
         print("[MatlabBridge] Iniciando MATLAB engine (puede tardar ~15s)...")
-        self._eng = matlab.engine.start_matlab()
+        future_eng = matlab.engine.start_matlab(background=True)
+        # Esperar a que el engine se inicialice (FutureResult)
+        print("[MatlabBridge] Esperando a que MATLAB engine se inicialice...")
+        self._eng = future_eng.result()
         self._lock = threading.Lock()
 
         # agregar todas las subcarpetas al path de MATLAB

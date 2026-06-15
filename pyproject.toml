@@ -66,8 +66,24 @@ machine    = "PC"           # sub-folder under results/ and models/
 # ── Federation (simulation) ─────────────────────────────────────────────────
 # num-supernodes must equal num-clients. run_experiments.py overrides it via
 # --federation-config "num-supernodes=N" when num-clients differs from 5.
-[tool.flwr.federations]
-default = "local-sim"
 
-[tool.flwr.federations.local-sim]
-options.num-supernodes = 5
+#######################################################################
+# CONFIGURATION MIGRATION NOTICE:
+#
+# What was previously called "federation config" for SuperLink
+# connections in pyproject.toml has been renamed and moved.
+#
+# These settings are now **SuperLink connection configuration**
+# and are defined in the Flower configuration file.
+#
+# The entries below are commented out intentionally and are kept
+# only as a migration reference.
+#
+# Docs: https://flower.ai/docs/framework/ref-flower-configuration.html
+#######################################################################
+
+# [tool.flwr.federations]
+# default = "local-sim"
+
+# [tool.flwr.federations.local-sim]
+# options.num-supernodes = 5

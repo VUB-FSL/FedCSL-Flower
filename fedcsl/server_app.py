@@ -20,6 +20,7 @@ import os
 import time
 from pathlib import Path
 
+import networkx as nx
 import numpy as np
 from flwr.app import (
     ArrayRecord,
@@ -46,6 +47,31 @@ from fedcsl.task import (
 )
 
 app = ServerApp()
+
+
+def _force_dag_by_cycle_breaking(dag: np.ndarray, edge_support: np.ndarray) -> tuple[np.ndarray, int]:
+    """Break cycles by removing the weakest directed edge in each found cycle.
+
+    edge_support[u, v] should encode confidence for keeping edge u->v.
+    """
+    dag_bin = (np.abs(dag) > 0).astype(np.int8)
+    removed = 0
+
+    while True:
+        g = nx.DiGraph(dag_bin)
+        try:
+            cycle = next(nx.simple_cycles(g))
+        except StopIteration:
+            break
+
+        cycle_edges = list(zip(cycle, cycle[1:] + [cycle[0]]))
+
+        # Remove the weakest edge in the cycle (tie-breaker: lexicographic edge).
+        edge_to_remove = min(cycle_edges, key=lambda e: (float(edge_support[e[0], e[1]]), e[0], e[1]))
+        dag_bin[edge_to_remove[0], edge_to_remove[1]] = 0
+        removed += 1
+
+    return dag_bin.astype(np.float32), removed
 
 
 def _save_and_report(dag: np.ndarray, B_true: np.ndarray, cfg: dict, elapsed: float) -> None:
@@ -215,10 +241,20 @@ class FedCSLStrategy(Strategy):
             A_k    = arrays[0].reshape(self.n_vars, self.n_vars)
             As.append(A_k)
 
-        self._dag = aggregate_orientations(As, self._weights)
-        print(f"  [Server R2] Final DAG: {int(self._dag.sum())} directed edges")
+        dag_raw = aggregate_orientations(As, self._weights)
 
-        return ArrayRecord([self._dag.astype(np.float32)]), MetricRecord({"dag_edges": float(int(self._dag.sum()))})
+        # Weighted support used to decide which cycle edge to remove first.
+        edge_support = np.zeros((self.n_vars, self.n_vars), dtype=np.float32)
+        for A_k, w_k in zip(As, self._weights):
+            edge_support += (A_k > 0.5).astype(np.float32) * float(w_k)
+
+        self._dag, n_removed = _force_dag_by_cycle_breaking(dag_raw, edge_support)
+        final_edges = int(self._dag.sum())
+        if n_removed > 0:
+            print(f"  [Server R2] Removed {n_removed} cycle edge(s) to enforce DAG")
+        print(f"  [Server R2] Final DAG: {final_edges} directed edges")
+
+        return ArrayRecord([self._dag.astype(np.float32)]), MetricRecord({"dag_edges": float(final_edges)})
 
     def configure_evaluate(self, server_round, arrays, config, grid):
         return []
