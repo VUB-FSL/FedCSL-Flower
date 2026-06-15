@@ -59,39 +59,47 @@ needed for `sachs` / `child` / `alarm`.
 
 ## Run
 
-### Option A — Flower CLI (uses `pyproject.toml` config)
+> **The experiment runner is the recommended way to run.** It boots Flower's
+> built-in `local-simulation` federation, sets `num-supernodes`, fixes UTF-8
+> output on Windows, checks the MATLAB engine, then writes the results CSV, saves
+> the model, and (optionally) renders the visualisation. Running the raw Flower
+> CLI (Option B) does the same training but without the CSV/model bookkeeping.
 
-```bash
-flwr run . --stream
-```
-
-Override config on the command line (note: `num-clients` must match
-`num-supernodes`):
-
-```bash
-flwr run . --stream \
-  --run-config "dataset=child num-clients=5 num-samples=1000 partition-scheme=unequal" \
-   --federation-config "num-supernodes=5"
-```
-
-This saves `dag_final.npy` + `test.npy` to the project root and prints the final
-metric block (MetricsDAG).
-
-> **Windows PowerShell:** set `$env:PYTHONUTF8 = "1"` before `flwr run` to avoid
-> `UnicodeEncodeError` on Flower's rich output. The runner below does this for you.
-
-### Option B — Experiment runner (results CSV + models + visualisation)
+### Option A — Experiment runner (recommended)
 
 ```bash
 python scripts/run_experiments.py                 # interactive menu
 python scripts/run_experiments.py --dataset child --num-clients 5 --visualize
-python scripts/run_experiments.py --dataset simulation --num-nodes 10 --sem-type linear --n-bins 4
+python scripts/run_experiments.py --dataset simulation --num-nodes 10 --sem-type linear --n-bins 2
 python scripts/run_experiments.py --batch 1-5     # re-run exp ids from experiments.csv
 ```
 
 The runner assigns `exp_id`/`model_id`, writes `results/<machine>/results.csv`
 + `experiments.csv`, moves the model into `models/<machine>/dag_<id>.npy` /
 `test_<id>.npy`, and (with `--visualize`) renders `visualization_<id>.png`.
+
+### Option B — Flower CLI directly
+
+The app runs on Flower's built-in **`local-simulation`** federation, so no
+`[tool.flwr.federations]` block is needed in `pyproject.toml`. Pass the
+federation name positionally and set `num-supernodes` (which **must equal**
+`num-clients`) via `--federation-config`:
+
+```bash
+# uses the pyproject.toml config as-is
+flwr run . local-simulation --stream --federation-config "num-supernodes=5"
+
+# override config on the command line
+flwr run . local-simulation --stream \
+  --federation-config "num-supernodes=5" \
+  --run-config "dataset=child num-clients=5 num-samples=6000 partition-scheme=unequal"
+```
+
+This saves `dag_final.npy` + `test.npy` to the project root and prints the final
+metric block (MetricsDAG).
+
+> **Windows PowerShell:** set `$env:PYTHONUTF8 = "1"` before `flwr run` to avoid
+> `UnicodeEncodeError` on Flower's rich output. The runner does this for you.
 
 ### Visualise a saved model
 
@@ -111,12 +119,13 @@ Panels: estimated-DAG heatmap, estimated graph, estimated-vs-truth comparison
 |---|---|---|
 | `dataset` | `child` | `child` \| `sachs` \| `alarm` \| `simulation` |
 | `num-clients` | 5 | federated clients (= `num-supernodes`) |
-| `num-samples` | 1000 | **per-client average**; total = `num-samples × num-clients` |
+| `num-samples` | 6000 | **per-client average**; total = `num-samples × num-clients` |
 | `partition-scheme` | `unequal` | `unequal` (Eq. 11) \| `equal` |
-| `n-bins` | 4 | categories per variable when discretising `simulation` |
+| `n-bins` | 2 | categories per variable when discretising `simulation` |
 | `alpha` | 0.01 | G² CI-test significance |
 | `max-k` | 3 | max conditioning-set size in HITON-PC |
 | `num-nodes` | 10 | nodes (only for `simulation`) |
+| `graph-degree` | 1.0 | average edges per node (only for `simulation`) |
 | `sem-type` | `linear` | SEM for `simulation` (`linear`/`mlp`/`mim`/`gp`/`gp-add`) |
 | `data-seed` / `graph-seed` | 2022 / 42 | reproducibility |
 | `machine` | `PC` | sub-folder under `results/` and `models/` |
