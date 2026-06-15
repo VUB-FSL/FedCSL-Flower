@@ -36,7 +36,7 @@ clientapp = "fedcsl.client_app:app"
 # ── FedCSL algorithm ────────────────────────────────────────────────────────
 num-server-rounds = 2       # FedCSL is always 2 rounds
 alpha             = 0.01    # significance level for the G^2 CI test
-max-k             = 3       # max conditioning-set size in HITON-PC
+max-k             = 2       # max conditioning-set size in HITON-PC
 
 # ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
 dataset      = "child"      # child | sachs | alarm | simulation
@@ -52,11 +52,11 @@ data-seed    = 2022
 
 # ── Federated partition (shared with FedDAG so both see the SAME split) ──────
 num-clients      = 5
-num-samples      = 1000     # per-client AVERAGE; total = num-samples * num-clients
+num-samples      = 6000     # per-client AVERAGE; total = num-samples * num-clients
 partition-scheme = "unequal"  # "unequal" = split_dataset.m (paper Eq. 11) | "equal"
 
 # ── Discretisation (simulation only; benchmarks are already categorical) ─────
-n-bins             = 4
+n-bins             = 2
 discretize-strategy = "quantile"   # quantile | uniform | kmeans
 
 # ── Output / bookkeeping ────────────────────────────────────────────────────
