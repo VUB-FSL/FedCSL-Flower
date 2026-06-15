@@ -36,12 +36,12 @@ clientapp = "fedcsl.client_app:app"
 # ── FedCSL algorithm ────────────────────────────────────────────────────────
 num-server-rounds = 2       # FedCSL is always 2 rounds
 alpha             = 0.01    # significance level for the G^2 CI test
-max-k             = 2       # max conditioning-set size in HITON-PC
+max-k             = 3       # max conditioning-set size in HITON-PC
 
 # ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
 dataset      = "child"      # child | sachs | alarm | simulation
 num-nodes    = 10           # only used when dataset = "simulation"
-graph-degree = 2.0
+graph-degree = 1.0
 graph-seed   = 42
 sem-type     = "linear"     # simulation SEM: linear | mlp | mim | gp | gp-add | quadratic
 nonlinear-type = "mlp"
