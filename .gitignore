@@ -6,10 +6,7 @@ __pycache__/
 .pytest_cache/
 
 # Experiment outputs (regenerated on every run)
-results/
-models/
-dag_final.npy
-test.npy
+
 
 # data/benchmarks/ IS tracked on purpose: it is the shared, reproducible data
 # source that puts FedCSL and FedDAG on the same playing field.
