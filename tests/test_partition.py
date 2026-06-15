@@ -1,0 +1,66 @@
+"""Tests for the shared FedCSL data/partition layer."""
+
+import numpy as np
+import pytest
+
+from fedcsl.datasets import load_partition
+from fedcsl.datasets.partition import discretize, partition_sizes
+
+
+def test_partition_sizes_unequal_matches_split_dataset_m():
+    # total = num_samples * m; arithmetic progression (FedCSL paper Eq. 11)
+    assert partition_sizes(1000, 5, "unequal") == [500, 750, 1000, 1250, 1500]
+    assert partition_sizes(2400, 5, "unequal") == [1200, 1800, 2400, 3000, 3600]
+    # client 0 has the least, client m-1 the most
+    sizes = partition_sizes(1000, 5, "unequal")
+    assert sizes == sorted(sizes)
+
+
+def test_partition_sizes_equal():
+    assert partition_sizes(1000, 5, "equal") == [1000, 1000, 1000, 1000, 1000]
+
+
+def test_partition_sizes_single_client():
+    assert partition_sizes(1000, 1, "unequal") == [1000]
+    assert partition_sizes(1000, 1, "equal") == [1000]
+
+
+def test_discretize_range_and_shape():
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(500, 6))
+    out = discretize(X, n_bins=4, strategy="quantile")
+    assert out.shape == X.shape
+    assert out.dtype.kind == "i"
+    assert out.min() >= 0 and out.max() <= 3  # codes in 0..n_bins-1
+
+
+def test_discretize_constant_column_collapses():
+    X = np.zeros((100, 3))
+    X[:, 1] = np.arange(100)  # one varying column
+    out = discretize(X, n_bins=4)
+    assert len(np.unique(out[:, 0])) == 1  # constant column → single category
+
+
+def test_benchmark_partition_discrete_and_deterministic():
+    # sachs n_total = 400*5 = 2000 hits the sachs_2000.npy cache (fast, no sampling)
+    cfg = {"dataset": "sachs", "num-clients": 5, "num-samples": 400,
+           "data-seed": 2022, "partition-scheme": "unequal"}
+    sizes = partition_sizes(400, 5, "unequal")
+    for k in range(5):
+        Xa = load_partition(k, 5, cfg)
+        Xb = load_partition(k, 5, cfg)
+        assert Xa.shape == (sizes[k], 11)      # sachs has 11 variables
+        assert Xa.dtype.kind == "i"            # discrete integer codes
+        assert Xa.min() >= 0
+        assert np.array_equal(Xa, Xb)          # deterministic for a fixed seed
+
+
+def test_simulation_partition_is_discretised():
+    cfg = {"dataset": "simulation", "num-nodes": 8, "num-clients": 3,
+           "num-samples": 400, "data-seed": 2022, "graph-seed": 42,
+           "sem-type": "linear", "partition-scheme": "unequal", "n-bins": 4}
+    X = load_partition(0, 3, cfg)
+    sizes = partition_sizes(400, 3, "unequal")
+    assert X.shape == (sizes[0], 8)
+    assert X.dtype.kind == "i"
+    assert X.max() <= 3  # discretised into n-bins=4 categories

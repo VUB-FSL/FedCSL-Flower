@@ -4,26 +4,70 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fedcsl-flower"
-version = "1.0.0"
-description = "FedCSL: Federated Causal Structure Learning with Flower"
+version = "2.0.0"
+description = "FedCSL: Federated Causal Structure Learning with Flower (+ MATLAB engine)"
 license = "Apache-2.0"
 dependencies = [
     "flwr[simulation]>=1.29.0",
     "numpy>=1.24.0",
+    # Shared data/eval/visualisation harness (vendored from FedDAG):
+    "scipy>=1.7.0",
+    "networkx>=2.6",
+    "scikit-learn>=1.0",
+    "bnlearn",
+    "pandas>=1.3",
+    "matplotlib>=3.5",
+    "openpyxl>=3.1",
+    # NOTE: matlabengine (MATLAB Engine API for Python) is required for the
+    # client side but is installed out-of-band from your MATLAB install, NOT pip.
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["."]
+packages = ["fedcsl"]
 
 [tool.flwr.app]
 publisher = "kamil"
 
 [tool.flwr.app.components]
-serverapp = "flower.server_app:app"
-clientapp = "flower.client_app:app"
+serverapp = "fedcsl.server_app:app"
+clientapp = "fedcsl.client_app:app"
 
 [tool.flwr.app.config]
-num-server-rounds = 2
-alpha = 0.01
-max-k = 3
-n-clients = 5
+# ── FedCSL algorithm ────────────────────────────────────────────────────────
+num-server-rounds = 2       # FedCSL is always 2 rounds
+alpha             = 0.01    # significance level for the G^2 CI test
+max-k             = 3       # max conditioning-set size in HITON-PC
+
+# ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
+dataset      = "child"      # child | sachs | alarm | simulation
+num-nodes    = 10           # only used when dataset = "simulation"
+graph-degree = 2.0
+graph-seed   = 42
+sem-type     = "linear"     # simulation SEM: linear | mlp | mim | gp | gp-add | quadratic
+nonlinear-type = "mlp"
+noise-scale  = 1.0
+w-min        = 0.5
+w-max        = 2.0
+data-seed    = 2022
+
+# ── Federated partition (shared with FedDAG so both see the SAME split) ──────
+num-clients      = 5
+num-samples      = 1000     # per-client AVERAGE; total = num-samples * num-clients
+partition-scheme = "unequal"  # "unequal" = split_dataset.m (paper Eq. 11) | "equal"
+
+# ── Discretisation (simulation only; benchmarks are already categorical) ─────
+n-bins             = 4
+discretize-strategy = "quantile"   # quantile | uniform | kmeans
+
+# ── Output / bookkeeping ────────────────────────────────────────────────────
+output-dir = "."            # overridden by run_experiments.py with an absolute path
+machine    = "PC"           # sub-folder under results/ and models/
+
+# ── Federation (simulation) ─────────────────────────────────────────────────
+# num-supernodes must equal num-clients. run_experiments.py overrides it via
+# --federation-config "num-supernodes=N" when num-clients differs from 5.
+[tool.flwr.federations]
+default = "local-sim"
+
+[tool.flwr.federations.local-sim]
+options.num-supernodes = 5

@@ -1,0 +1,385 @@
+"""scripts/run_experiments.py — FedCSL experiment runner (slim).
+
+Mirrors FedDAG's runner but much smaller: FedCSL has no Augmented-Lagrangian /
+SEM-optimisation knobs, so the config and CSV columns are a direct subset.
+
+What it does:
+  1. Launches `flwr run` for a given config (output-dir → an absolute path so the
+     server saves dag_final.npy / test.npy there; num_supernodes = num-clients).
+  2. Computes metrics from the saved .npy via MetricsDAG (same metric as FedDAG).
+  3. Assigns auto exp_id / model_id, writes results/<machine>/{experiments,results}.csv
+     and moves the .npy into models/<machine>/dag_<id>.npy / test_<id>.npy.
+  4. Optionally renders the visualisation (scripts/visualize_dag.py).
+
+Run:
+    python scripts/run_experiments.py                      # interactive menu
+    python scripts/run_experiments.py --dataset child --num-clients 5 --visualize
+    python scripts/run_experiments.py --batch 1-5          # run exp ids from experiments.csv
+"""
+
+import argparse
+import csv
+import os
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+PROJECT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, PROJECT_DIR)
+
+from fedcsl.config import GLOBAL_DEFAULTS
+from fedcsl.evaluation import MetricsDAG
+from fedcsl.metrics import compute_h
+
+# CSV columns (hyphen config keys → underscore CSV columns).
+EXPERIMENTS_COLUMNS = [
+    "exp_id", "dataset", "num_nodes", "num_clients", "num_samples",
+    "partition_scheme", "sem_type", "n_bins", "data_seed", "graph_seed",
+    "alpha", "max_k", "num_rounds",
+]
+RESULTS_COLUMNS = [
+    "model_id", "exp_id", "timestamp",
+    "dataset", "num_nodes", "num_clients", "num_samples", "partition_scheme",
+    "alpha", "max_k", "data_seed",
+    "is_dag", "shd", "tpr", "fdr", "fpr", "f1", "gscore",
+    "precision", "recall", "tp", "fp", "fn", "n_edges_skeleton", "elapsed_s",
+]
+
+# config key (hyphen) → CSV column (underscore)
+_KEYMAP = {
+    "dataset": "dataset", "num-nodes": "num_nodes", "num-clients": "num_clients",
+    "num-samples": "num_samples", "partition-scheme": "partition_scheme",
+    "sem-type": "sem_type", "n-bins": "n_bins", "data-seed": "data_seed",
+    "graph-seed": "graph_seed", "alpha": "alpha", "max-k": "max_k",
+    "num-server-rounds": "num_rounds",
+}
+
+
+# ── paths ────────────────────────────────────────────────────────────────────
+def _results_dir(machine: str) -> Path:
+    p = Path(PROJECT_DIR) / "results" / machine
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _models_dir(machine: str) -> Path:
+    p = Path(PROJECT_DIR) / "models" / machine
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+# ── metrics from npy (no MATLAB / flwr needed — unit-testable) ────────────────
+def compute_metrics_from_npy(output_dir: str) -> dict:
+    """Compute metrics from dag_final.npy + test.npy with MetricsDAG."""
+    dag_p = Path(output_dir) / "dag_final.npy"
+    b_p   = Path(output_dir) / "test.npy"
+    if not dag_p.exists() or not b_p.exists():
+        return {}
+    dag    = np.load(dag_p).astype(float)
+    B_true = np.load(b_p).astype(float)
+    B_est      = (np.abs(dag) > 0).astype(float)
+    B_true_bin = (np.abs(B_true) > 0).astype(float)
+    tp = int(np.sum((B_est == 1) & (B_true_bin == 1)))
+    fp = int(np.sum((B_est == 1) & (B_true_bin == 0)))
+    fn = int(np.sum((B_est == 0) & (B_true_bin == 1)))
+    m = MetricsDAG(B_est.copy(), B_true_bin.copy()).metrics
+    return {
+        "num_nodes": int(B_est.shape[0]),
+        "is_dag": bool(compute_h(B_est) < 1e-5),
+        "shd": int(m["shd"]), "tpr": m["tpr"], "fdr": m["fdr"], "fpr": m["fpr"],
+        "f1": m["F1"], "gscore": m["gscore"],
+        "precision": m["precision"], "recall": m["recall"],
+        "tp": tp, "fp": fp, "fn": fn,
+    }
+
+
+def save_experiment_artifacts(output_dir: str, model_id: int, machine: str) -> str:
+    """Move dag_final.npy / test.npy into models/<machine>/ named by model_id."""
+    models_dir = _models_dir(machine)
+    mapping = {
+        "dag_final.npy": f"dag_{model_id:04d}.npy",
+        "test.npy":      f"test_{model_id:04d}.npy",
+    }
+    for src_name, dst_name in mapping.items():
+        src = Path(output_dir) / src_name
+        if src.exists():
+            shutil.move(str(src), str(models_dir / dst_name))
+    return str(models_dir)
+
+
+# ── CSV manager (unit-testable) ──────────────────────────────────────────────
+class CsvManager:
+    def __init__(self, machine: str):
+        self.machine = machine
+        self.exp_csv = _results_dir(machine) / "experiments.csv"
+        self.res_csv = _results_dir(machine) / "results.csv"
+        self._ensure(self.exp_csv, EXPERIMENTS_COLUMNS)
+        self._ensure(self.res_csv, RESULTS_COLUMNS)
+
+    @staticmethod
+    def _ensure(path: Path, cols: list):
+        if not path.exists():
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow(cols)
+
+    @staticmethod
+    def _max_first_col(path: Path) -> int:
+        if not path.exists():
+            return 0
+        mx = 0
+        with open(path, "r", newline="", encoding="utf-8") as f:
+            for row in csv.reader(f):
+                if row and row[0].isdigit():
+                    mx = max(mx, int(row[0]))
+        return mx
+
+    def next_exp_id(self) -> int:
+        return self._max_first_col(self.exp_csv) + 1
+
+    def next_model_id(self) -> int:
+        return self._max_first_col(self.res_csv) + 1
+
+    def append_experiment(self, exp_id: int, cfg: dict) -> None:
+        row = {"exp_id": exp_id}
+        for ck, col in _KEYMAP.items():
+            if col != "exp_id":
+                row[col] = cfg.get(ck, GLOBAL_DEFAULTS.get(ck, ""))
+        with open(self.exp_csv, "a", newline="", encoding="utf-8") as f:
+            csv.DictWriter(f, fieldnames=EXPERIMENTS_COLUMNS, extrasaction="ignore").writerow(row)
+
+    def append_result(self, model_id: int, exp_id: int, cfg: dict, metrics: dict) -> None:
+        row = {
+            "model_id": model_id, "exp_id": exp_id,
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "dataset": cfg.get("dataset"), "num_nodes": metrics.get("num_nodes", cfg.get("num-nodes")),
+            "num_clients": cfg.get("num-clients"), "num_samples": cfg.get("num-samples"),
+            "partition_scheme": cfg.get("partition-scheme"),
+            "alpha": cfg.get("alpha"), "max_k": cfg.get("max-k"), "data_seed": cfg.get("data-seed"),
+        }
+        row.update({k: metrics.get(k, "") for k in (
+            "is_dag", "shd", "tpr", "fdr", "fpr", "f1", "gscore",
+            "precision", "recall", "tp", "fp", "fn", "n_edges_skeleton", "elapsed_s")})
+        with open(self.res_csv, "a", newline="", encoding="utf-8") as f:
+            csv.DictWriter(f, fieldnames=RESULTS_COLUMNS, extrasaction="ignore").writerow(row)
+
+    def load_experiments_range(self, id_range: str) -> list:
+        if not self.exp_csv.exists():
+            return []
+        lo, hi = (id_range.split("-") + [id_range])[:2] if "-" in id_range else (id_range, id_range)
+        lo, hi = int(lo), int(hi)
+        out = []
+        with open(self.exp_csv, "r", newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                try:
+                    if lo <= int(row["exp_id"]) <= hi:
+                        out.append(row)
+                except (ValueError, KeyError, TypeError):
+                    pass
+        return out
+
+
+# ── launching flwr run ───────────────────────────────────────────────────────
+def _kill_stale_flower() -> None:
+    if sys.platform == "win32":
+        for name in ("flower-superlink.exe", "flwr-simulation.exe", "raylet.exe"):
+            subprocess.run(["taskkill", "/F", "/IM", name, "/T"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _flwr_exe() -> str:
+    """Prefer the flwr executable next to the running Python (conda env), else PATH."""
+    cand = Path(sys.executable).parent / ("flwr.exe" if sys.platform == "win32" else "flwr")
+    return str(cand) if cand.exists() else "flwr"
+
+
+def _run_config_str(cfg: dict) -> str:
+    parts = []
+    for k, v in cfg.items():
+        if v is None or v == "":
+            continue
+        parts.append(f'{k}="{v}"' if isinstance(v, str) else f"{k}={v}")
+    return " ".join(parts)
+
+
+def run_once(cfg: dict, verbose: bool = True) -> tuple[int, str, float]:
+    """Run one `flwr run` with the given (hyphen-keyed) config. Returns (exit, output, elapsed)."""
+    _kill_stale_flower()
+    num_clients = int(cfg.get("num-clients", 5))
+    run_cfg = dict(cfg)
+    run_cfg["output-dir"] = PROJECT_DIR.replace("\\", "/")
+
+    cmd = [_flwr_exe(), "run", ".", "--stream",
+           "--federation-config", f"options.num-supernodes={num_clients}",
+           "--run-config", _run_config_str(run_cfg)]
+    print(">>> CMD:", " ".join(cmd))
+
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUNBUFFERED"] = "1"
+    env["FEDCSL_OUTPUT_DIR"] = PROJECT_DIR
+
+    t0, lines, exit_code, proc = time.time(), [], -1, None
+    try:
+        proc = subprocess.Popen(cmd, cwd=PROJECT_DIR, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                errors="replace", env=env, bufsize=1)
+        for line in iter(proc.stdout.readline, ''):
+            line = line.rstrip("\n")
+            lines.append(line)
+            if verbose:
+                print(line, flush=True)
+        proc.wait(timeout=7200)
+        exit_code = proc.returncode
+    except subprocess.TimeoutExpired:
+        if proc:
+            proc.kill(); proc.wait()
+        print("  [TIMEOUT] experiment cancelled")
+    except Exception as exc:
+        print(f"  [ERROR] {exc}")
+        if proc and proc.poll() is None:
+            proc.kill()
+    return exit_code, "\n".join(lines), round(time.time() - t0, 2)
+
+
+def _parse_skeleton_edges(output: str):
+    for line in output.splitlines():
+        if "Skeleton:" in line and "edges" in line:
+            for tok in line.replace(":", " ").split():
+                if tok.isdigit():
+                    return int(tok)
+    return ""
+
+
+def run_and_record(cfg: dict, exp_id: int, mgr: CsvManager, visualize: bool = False) -> dict:
+    exit_code, output, elapsed = run_once(cfg)
+    metrics = compute_metrics_from_npy(PROJECT_DIR)
+    if not metrics:
+        print(f"  [SKIP] No artifacts produced (exit={exit_code}). Not recorded.")
+        return {"exit_code": exit_code}
+    metrics["elapsed_s"] = elapsed
+    metrics["n_edges_skeleton"] = _parse_skeleton_edges(output)
+
+    model_id = mgr.next_model_id()
+    save_experiment_artifacts(PROJECT_DIR, model_id, mgr.machine)
+    mgr.append_result(model_id, exp_id, cfg, metrics)
+    print(f"\n  [OK] model_id={model_id} exp_id={exp_id} | "
+          f"dataset={cfg.get('dataset')} SHD={metrics['shd']} F1={metrics['f1']:.4f} "
+          f"is_dag={metrics['is_dag']} ({elapsed:.1f}s)")
+
+    if visualize:
+        viz = os.path.join(PROJECT_DIR, "scripts", "visualize_dag.py")
+        subprocess.run([sys.executable, viz, "--id", str(model_id),
+                        "--machine", mgr.machine, "--dataset", str(cfg.get("dataset"))],
+                       env={**os.environ, "PYTHONUTF8": "1", "MPLBACKEND": "Agg"})
+    metrics["model_id"] = model_id
+    return metrics
+
+
+# ── config building ──────────────────────────────────────────────────────────
+def _cfg_from_args(args) -> dict:
+    cfg = {}
+    for ck in ("dataset", "num-nodes", "num-clients", "num-samples", "partition-scheme",
+               "sem-type", "n-bins", "data-seed", "graph-seed", "alpha", "max-k",
+               "num-server-rounds"):
+        v = getattr(args, ck.replace("-", "_"), None)
+        if v is not None:
+            cfg[ck] = v
+    return cfg
+
+
+def _cfg_from_csv_row(row: dict) -> dict:
+    inv = {v: k for k, v in _KEYMAP.items()}
+    cfg = {}
+    for col, val in row.items():
+        if col in inv and val not in (None, "", "None"):
+            cfg[inv[col]] = val
+    return cfg
+
+
+# ── interactive menu ─────────────────────────────────────────────────────────
+def _prompt(msg, default=""):
+    r = input(f"{msg} [{default}]: ").strip()
+    return r or default
+
+
+def interactive(machine: str):
+    mgr = CsvManager(machine)
+    print("\n  FedCSL Experiment Runner")
+    print("  " + "-" * 44)
+    print("  1. Run experiments from experiments.csv")
+    print("  2. Run a single experiment")
+    print("  3. Exit")
+    choice = _prompt("  Option", "2")
+
+    if choice == "1":
+        rng = _prompt("  Range of exp_ids (e.g. 1-5 or 3)", "1")
+        rows = mgr.load_experiments_range(rng)
+        if not rows:
+            print("  No experiments found in that range.")
+            return
+        for row in rows:
+            cfg = _cfg_from_csv_row(row)
+            run_and_record(cfg, int(row["exp_id"]), mgr, visualize=False)
+    elif choice == "2":
+        cfg = {
+            "dataset": _prompt("  dataset (child|sachs|alarm|simulation)", "child"),
+            "num-clients": int(_prompt("  num-clients", "5")),
+            "num-samples": int(_prompt("  num-samples (per-client avg)", "1000")),
+            "partition-scheme": _prompt("  partition-scheme (unequal|equal)", "unequal"),
+            "alpha": float(_prompt("  alpha", "0.01")),
+            "max-k": int(_prompt("  max-k", "3")),
+            "data-seed": int(_prompt("  data-seed", "2022")),
+        }
+        if cfg["dataset"] == "simulation":
+            cfg["num-nodes"] = int(_prompt("  num-nodes", "10"))
+            cfg["sem-type"]  = _prompt("  sem-type", "linear")
+            cfg["n-bins"]    = int(_prompt("  n-bins", "4"))
+        viz = _prompt("  visualize after run? (y/n)", "y").lower().startswith("y")
+        exp_id = mgr.next_exp_id()
+        mgr.append_experiment(exp_id, cfg)
+        run_and_record(cfg, exp_id, mgr, visualize=viz)
+
+
+def main():
+    p = argparse.ArgumentParser(description="FedCSL experiment runner")
+    p.add_argument("--machine", default=GLOBAL_DEFAULTS["machine"])
+    p.add_argument("--batch", default=None, help="run exp_id range from experiments.csv, e.g. 1-5")
+    p.add_argument("--dataset")
+    p.add_argument("--num-nodes", type=int)
+    p.add_argument("--num-clients", type=int)
+    p.add_argument("--num-samples", type=int)
+    p.add_argument("--partition-scheme", choices=["unequal", "equal"])
+    p.add_argument("--sem-type")
+    p.add_argument("--n-bins", type=int)
+    p.add_argument("--data-seed", type=int)
+    p.add_argument("--graph-seed", type=int)
+    p.add_argument("--alpha", type=float)
+    p.add_argument("--max-k", type=int)
+    p.add_argument("--num-server-rounds", type=int)
+    p.add_argument("--visualize", action="store_true")
+    args = p.parse_args()
+
+    mgr = CsvManager(args.machine)
+
+    if args.batch:
+        for row in mgr.load_experiments_range(args.batch):
+            run_and_record(_cfg_from_csv_row(row), int(row["exp_id"]), mgr, visualize=args.visualize)
+        return
+
+    cfg = _cfg_from_args(args)
+    if cfg:  # at least one override → non-interactive single run
+        exp_id = mgr.next_exp_id()
+        mgr.append_experiment(exp_id, cfg)
+        run_and_record(cfg, exp_id, mgr, visualize=args.visualize)
+    else:
+        interactive(args.machine)
+
+
+if __name__ == "__main__":
+    main()

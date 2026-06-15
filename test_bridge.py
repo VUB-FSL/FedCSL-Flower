@@ -16,7 +16,7 @@ import numpy as np
 # agregar python/ al path para importar matlab_bridge
 sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
 
-from matlab_bridge import MatlabBridge
+from fedcsl.matlab_bridge import MatlabBridge
 
 # ---- configuración -------------------------------------------------------
 PROJECT_ROOT = r"C:\Users\kamil\Desktop_new\Stage\Proyectos\FedCSL-Flower"

@@ -14,7 +14,7 @@ import time
 
 import numpy as np
 
-from matlab_bridge import MatlabBridge
+from fedcsl.matlab_bridge import MatlabBridge
 
 # ── configuración ────────────────────────────────────────────────────────────
 PROJECT_ROOT = r"C:\Users\kamil\Desktop_new\Stage\Proyectos\FedCSL-Flower"
