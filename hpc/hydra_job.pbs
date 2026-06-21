@@ -6,10 +6,14 @@
 # en FedDAG-Flower). Reusa scripts/run_experiments.py directamente: ya tiene
 # --batch/--machine, no hace falta un run_batch_hpc.py separado.
 #
-# Enviar (SIEMPRE desde la raiz del proyecto, con logs/ creada):
-#   mkdir -p logs
-#   sbatch hpc/hydra_job.pbs
-#   sbatch --export=ALL,EXP_RANGE="1-5",INPUT_CSV="results/PC/experiments.csv" hpc/hydra_job.pbs
+# Dos modos de uso:
+#
+#   1) Suelto, como en FedDAG (--dataset/--num-clients directos, sin CSV):
+#        mkdir -p logs
+#        sbatch --export=ALL,DATASET="sachs",NUM_CLIENTS="5" hpc/hydra_job.pbs
+#
+#   2) Batch desde un experiments.csv ya armado:
+#        sbatch --export=ALL,EXP_RANGE="1-5",INPUT_CSV="results/PC/experiments.csv" hpc/hydra_job.pbs
 #
 # Seguimiento:
 #   squeue -u $USER
@@ -33,23 +37,34 @@ set -euo pipefail
 source "$(dirname "$0")/hydra_env.pbs" 2>/dev/null || source hpc/hydra_env.pbs
 
 # ── Parametros (editables aqui o via sbatch --export) ─────────────────────────
-EXP_RANGE="${EXP_RANGE:-1}"
-INPUT_CSV="${INPUT_CSV:-results/PC/experiments.csv}"
 MACHINE="${MACHINE:-Hydra}"
+DATASET="${DATASET:-}"
+NUM_CLIENTS="${NUM_CLIENTS:-}"
+EXP_RANGE="${EXP_RANGE:-}"
+INPUT_CSV="${INPUT_CSV:-}"
 
-echo "  EXP_RANGE : $EXP_RANGE"
-echo "  INPUT_CSV : $INPUT_CSV"
-echo "  MACHINE   : $MACHINE"
+echo "  MACHINE     : $MACHINE"
+echo "  DATASET     : ${DATASET:-<no usado, modo --batch>}"
+echo "  NUM_CLIENTS : ${NUM_CLIENTS:-<no usado, modo --batch>}"
+echo "  EXP_RANGE   : ${EXP_RANGE:-<no usado, modo suelto>}"
+echo "  INPUT_CSV   : ${INPUT_CSV:-<no usado, modo suelto>}"
 echo ""
 
-# run_experiments.py lee experiments.csv de results/<machine>/experiments.csv,
-# asi que si vienes de otro CSV (p.ej. el de tu PC), copialo primero:
-mkdir -p "results/${MACHINE}"
-if [ "$INPUT_CSV" != "results/${MACHINE}/experiments.csv" ]; then
-    cp "$INPUT_CSV" "results/${MACHINE}/experiments.csv"
+if [ -n "$DATASET" ]; then
+    # Modo suelto, como FedDAG: --dataset/--num-clients directos.
+    ARGS=(--machine "$MACHINE" --dataset "$DATASET")
+    [ -n "$NUM_CLIENTS" ] && ARGS+=(--num-clients "$NUM_CLIENTS")
+    python scripts/run_experiments.py "${ARGS[@]}"
+else
+    # Modo batch: EXP_RANGE sobre un experiments.csv.
+    EXP_RANGE="${EXP_RANGE:-1}"
+    INPUT_CSV="${INPUT_CSV:-results/PC/experiments.csv}"
+    mkdir -p "results/${MACHINE}"
+    if [ "$INPUT_CSV" != "results/${MACHINE}/experiments.csv" ]; then
+        cp "$INPUT_CSV" "results/${MACHINE}/experiments.csv"
+    fi
+    python scripts/run_experiments.py --machine "$MACHINE" --batch "$EXP_RANGE"
 fi
-
-python scripts/run_experiments.py --machine "$MACHINE" --batch "$EXP_RANGE"
 
 echo ""
 echo "  Finished : $(date)"
