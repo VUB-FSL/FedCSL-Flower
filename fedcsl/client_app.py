@@ -14,8 +14,12 @@ Data now comes from ``fedcsl.datasets.load_partition`` (same source/partition as
 FedDAG → honest comparison). The local data are 0-based integer category codes;
 the +1 base-1 shift expected by the MATLAB engine is applied here.
 
-The MATLAB engine is a per-process singleton — all simulated clients in the same
-process share one instance.
+The MATLAB engine is a per-process pool (``MatlabEnginePool``): with one
+account/license it behaves as before (a single shared engine, all clients
+serialized on it). With several accounts (``matlab-roots`` config, comma
+separated installation paths), each client is assigned an engine by
+round-robin (``client_idx % num_engines``), so clients on different engines
+run their MATLAB calls in parallel instead of queueing on a single one.
 """
 
 import os
@@ -32,10 +36,10 @@ if PROJECT_ROOT not in sys.path:
 
 from fedcsl.config import resolve_run_config
 from fedcsl.datasets import load_partition
-from fedcsl.matlab_bridge import MatlabBridge
+from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
 
-# ── singleton MATLAB engine ───────────────────────────────────────────────────
-_bridge: MatlabBridge | None = None
+# ── per-process MATLAB engine pool (1 engine per account/license) ────────────
+_pool: MatlabEnginePool | None = None
 
 # Per-process local-data cache (avoids regenerating data every round). The key
 # includes every config field that determines the data.
@@ -47,12 +51,27 @@ _DATA_CONFIG_KEYS = (
 )
 
 
-def get_bridge() -> MatlabBridge:
-    """Return the shared MATLAB engine instance."""
-    global _bridge
-    if _bridge is None:
-        _bridge = MatlabBridge(PROJECT_ROOT)
-    return _bridge
+def _parse_matlab_roots(raw: str | None) -> list[str] | None:
+    """'' / None -> None (1 engine, default install). 'a,b,c' -> ['a','b','c']."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    return [p.strip() for p in raw.split(",") if p.strip()]
+
+
+def _get_pool(cfg: dict) -> MatlabEnginePool:
+    """Build (once per process) the MATLAB engine pool from cfg['matlab-roots']."""
+    global _pool
+    if _pool is None:
+        roots = _parse_matlab_roots(cfg.get("matlab-roots"))
+        _pool = MatlabEnginePool(PROJECT_ROOT, roots)
+    return _pool
+
+
+def get_bridge(client_idx: int, cfg: dict) -> MatlabBridge:
+    """Return the MATLAB engine assigned to this client (round-robin over the pool)."""
+    pool = _get_pool(cfg)
+    return pool.get(client_idx)
 
 
 def _client_id(context: Context, num_clients_cfg: int) -> tuple[int, int]:
@@ -95,7 +114,8 @@ def train(msg: Message, context: Context) -> Message:
 
     cfg = resolve_run_config(context.run_config)
     dataset, client_idx, _ = _get_local_data(context, cfg)
-    bridge  = get_bridge()
+    bridge  = get_bridge(client_idx, cfg)
+    print(f"  [Client {client_idx}] usando MATLAB {bridge.label} (pid={bridge.pid})")
 
     if server_round == 1:
         return _train_round1(msg, bridge, dataset, alpha, max_k, n_vars, client_idx)

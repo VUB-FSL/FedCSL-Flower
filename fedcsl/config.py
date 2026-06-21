@@ -43,6 +43,14 @@ GLOBAL_DEFAULTS: dict = {
     # Output / bookkeeping
     "output-dir":      ".",          # overridden by run_experiments.py with an absolute path
     "machine":         "PC",         # sub-folder under results/ and models/
+    # MATLAB engine pool (licencias/cuentas múltiples)
+    # Lista de carpetas raíz de instalaciones MATLAB separadas, una por
+    # cuenta/licencia, separadas por comas. Ej.:
+    #   r"C:\Program Files\MATLAB\R2018a_cuenta1,C:\Program Files\MATLAB\R2018a_cuenta2,C:\Program Files\MATLAB\R2018a_cuenta3"
+    # Vacío (default) = un único engine usando la instalación del PATH del
+    # sistema, igual que el comportamiento original (todos los clientes
+    # comparten un engine y se serializan).
+    "matlab-roots": "C:\\Program Files\\MATLAB\\R2025b_cuenta2, C:\\Program Files\\MATLAB\\R2025b",
 }
 
 
