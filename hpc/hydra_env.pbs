@@ -17,7 +17,7 @@ module load SciPy-bundle/2025.06-gfbf-2025a networkx/3.5-gfbf-2025a \
 # central de Hydra, NO por cuenta individual -> no hace falta el truco de
 # "varias instalaciones" que usamos en Windows con cuenta ULB/VUB).
 # Ajusta la version exacta tras correr `module avail MATLAB` en Hydra.
-module load MATLAB/2024a 2>/dev/null || module load MATLAB 2>/dev/null \
+module load MATLAB/2025b-r2 2>/dev/null || module load MATLAB 2>/dev/null \
     || echo "[WARN] No se pudo cargar un modulo MATLAB - revisa 'module avail MATLAB'"
 
 source "$(conda info --base)/etc/profile.d/conda.sh"

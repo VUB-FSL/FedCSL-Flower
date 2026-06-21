@@ -52,7 +52,7 @@ echo ""
 echo "[2/7] Cargando modulo MATLAB..."
 echo "      Si esto falla, corre 'module avail MATLAB' y ajusta la version abajo"
 echo "      y en hpc/hydra_env.pbs."
-module load MATLAB/2024a 2>/dev/null || module load MATLAB 2>/dev/null || {
+module load MATLAB/2025b-r2 2>/dev/null || module load MATLAB 2>/dev/null || {
     echo "[ERROR] No se encontro ningun modulo MATLAB. Revisa 'module avail MATLAB'"
     echo "        y/o contacta a hpc@vub.be para confirmar que el cluster tiene"
     echo "        asientos de licencia MATLAB disponibles para tu grupo."
@@ -103,7 +103,39 @@ pip install --quiet --no-cache-dir "flwr[simulation]>=1.29.0" bnlearn pandas \
 
 echo "      Instalando MATLAB Engine API for Python desde $MATLAB_ROOT/extern/engines/python ..."
 if [ -d "$MATLAB_ROOT/extern/engines/python" ]; then
-    ( cd "$MATLAB_ROOT/extern/engines/python" && python -m pip install --quiet . )
+    # No basta con copiar extern/engines/python a /tmp: el setup.py del engine
+    # calcula matlabroot subiendo 3 niveles desde su propia ubicacion, y si esos
+    # niveles no apuntan a una instalacion MATLAB real, falla con "installation
+    # of MATLAB is corrupted". Por eso reconstruimos la misma profundidad de
+    # carpetas en /tmp con symlinks hacia la instalacion real (solo la carpeta
+    # final python/ se copia de verdad, porque es la unica que necesita ser
+    # escribible para que pip pueda generar el egg-info/build ahi).
+    _BUILD_ROOT="$(mktemp -d /tmp/matlab_build.XXXXXX)"
+    mkdir -p "$_BUILD_ROOT/extern/engines"
+
+    for item in "$MATLAB_ROOT"/*; do
+        name="$(basename "$item")"
+        [ "$name" = "extern" ] && continue
+        ln -s "$item" "$_BUILD_ROOT/$name"
+    done
+
+    mkdir -p "$_BUILD_ROOT/extern"
+    for item in "$MATLAB_ROOT/extern"/*; do
+        name="$(basename "$item")"
+        [ "$name" = "engines" ] && continue
+        ln -s "$item" "$_BUILD_ROOT/extern/$name"
+    done
+
+    for item in "$MATLAB_ROOT/extern/engines"/*; do
+        name="$(basename "$item")"
+        [ "$name" = "python" ] && continue
+        ln -s "$item" "$_BUILD_ROOT/extern/engines/$name"
+    done
+
+    cp -r "$MATLAB_ROOT/extern/engines/python" "$_BUILD_ROOT/extern/engines/python"
+
+    ( cd "$_BUILD_ROOT/extern/engines/python" && python -m pip install --quiet . )
+    rm -rf "$_BUILD_ROOT"
     echo "      MATLAB Engine API instalado."
 else
     echo "[ERROR] No se encontro $MATLAB_ROOT/extern/engines/python"
