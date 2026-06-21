@@ -140,6 +140,28 @@ if [ -d "$MATLAB_ROOT/extern/engines/python" ]; then
     cp -r "$MATLAB_ROOT/extern/engines/python" "$_BUILD_ROOT/extern/engines/python"
 
     ( cd "$_BUILD_ROOT/extern/engines/python" && python -m pip install --quiet . )
+
+    # setup.py escribe matlab/engine/_arch.txt con rutas RELATIVAS AL _BUILD_ROOT
+    # (p.ej. /tmp/matlab_build.XXXXXX/extern/engines/python/../../../bin/glnxa64).
+    # Ese directorio es temporal y lo borramos despues -> en el proximo import
+    # matlab.engine busca esas carpetas, no las encuentra, y falla con
+    # "No module named 'matlabengineforpython_abi3'". Lo arreglamos reescribiendo
+    # _arch.txt con las rutas REALES y permanentes dentro de $MATLAB_ROOT (que
+    # nunca se borra), antes de limpiar el build root.
+    _ENGINE_PKG_DIR="$(python -c 'import matlab.engine, os; print(os.path.dirname(matlab.engine.__file__))')"
+    _ARCH_FILE="$_ENGINE_PKG_DIR/_arch.txt"
+    if [ -f "$_ARCH_FILE" ]; then
+        printf '%s\n' \
+            "glnxa64" \
+            "$MATLAB_ROOT/bin/glnxa64" \
+            "$MATLAB_ROOT/extern/engines/python/dist/matlab/engine/glnxa64" \
+            "$MATLAB_ROOT/extern/bin/glnxa64" \
+            > "$_ARCH_FILE"
+        echo "      _arch.txt reescrito con rutas reales de MATLAB_ROOT."
+    else
+        echo "[WARN] No se encontro $_ARCH_FILE -- 'import matlab.engine' puede fallar."
+    fi
+
     rm -rf "$_BUILD_ROOT"
     echo "      MATLAB Engine API instalado."
 
