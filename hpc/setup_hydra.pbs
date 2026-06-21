@@ -26,6 +26,11 @@
 
 set -e
 
+# Algunos nodos de Hydra no traen LANG/LC_ALL seteados, y Python 3.12 falla
+# al iniciar con "failed to get the Python codec of the filesystem encoding".
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
+
 echo "======================================================"
 echo "  FedCSL-Flower — Hydra Setup"
 echo "  Node : $(hostname)"
@@ -86,7 +91,7 @@ fi
 ENV_NAME="fedcsl-env"
 echo ""
 echo "[5/7] Configurando entorno conda '$ENV_NAME'..."
-if conda info --envs | grep -q "^$ENV_NAME "; then
+if [ -d "$(conda info --base)/envs/$ENV_NAME" ]; then
     echo "      Entorno ya existe — actualizando paquetes."
     conda activate "$ENV_NAME"
 else
@@ -137,6 +142,22 @@ if [ -d "$MATLAB_ROOT/extern/engines/python" ]; then
     ( cd "$_BUILD_ROOT/extern/engines/python" && python -m pip install --quiet . )
     rm -rf "$_BUILD_ROOT"
     echo "      MATLAB Engine API instalado."
+
+    # matlab/__init__.py importa 'matlabmultidimarrayforpython', pero ese .so
+    # NO viene empaquetado en extern/engines/python -- vive aparte, en
+    # extern/bin/glnxa64, y normalmente solo es visible cuando MATLAB pone esa
+    # carpeta en PYTHONPATH. Lo mas simple y permanente es symlinkearlo dentro
+    # del site-packages del conda env (el sufijo .abi3.so es ABI estable, sirve
+    # para cualquier Python 3.9+ incluido 3.12).
+    _MULTIDIM_SO="$MATLAB_ROOT/extern/bin/glnxa64/matlabmultidimarrayforpython.abi3.so"
+    if [ -f "$_MULTIDIM_SO" ]; then
+        _SITE_PACKAGES="$(python -c 'import site; print(site.getsitepackages()[0])')"
+        ln -sf "$_MULTIDIM_SO" "$_SITE_PACKAGES/matlabmultidimarrayforpython.abi3.so"
+        echo "      matlabmultidimarrayforpython symlinked a site-packages."
+    else
+        echo "[WARN] No se encontro $_MULTIDIM_SO -- 'import matlab' puede fallar."
+        echo "       Revisa manualmente: find \$MATLAB_ROOT -iname '*multidim*'"
+    fi
 else
     echo "[ERROR] No se encontro $MATLAB_ROOT/extern/engines/python"
     echo "        Verifica MATLAB_ROOT y reintenta."

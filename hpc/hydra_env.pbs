@@ -8,6 +8,12 @@
 # el MATLAB Engine API for Python dentro del conda env.
 # =============================================================================
 
+# ── Locale/encoding (algunos nodos de Hydra no lo traen seteado y Python 3.12
+#    falla al iniciar con "failed to get the Python codec of the filesystem
+#    encoding") ───────────────────────────────────────────────────────────────
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
+
 # ── Modulos y entorno conda ───────────────────────────────────────────────────
 module purge
 module load SciPy-bundle/2025.06-gfbf-2025a networkx/3.5-gfbf-2025a \
