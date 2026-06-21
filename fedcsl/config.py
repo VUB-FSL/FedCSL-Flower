@@ -16,6 +16,8 @@ Key convention: hyphen-separated (``num-clients``), matching pyproject.toml and
 
 from __future__ import annotations
 
+import sys
+
 # ── Global defaults ──────────────────────────────────────────────────────────
 GLOBAL_DEFAULTS: dict = {
     # Dataset and DAG (same source of truth as FedDAG → honest comparison)
@@ -47,10 +49,15 @@ GLOBAL_DEFAULTS: dict = {
     # Lista de carpetas raíz de instalaciones MATLAB separadas, una por
     # cuenta/licencia, separadas por comas. Ej.:
     #   r"C:\Program Files\MATLAB\R2018a_cuenta1,C:\Program Files\MATLAB\R2018a_cuenta2,C:\Program Files\MATLAB\R2018a_cuenta3"
-    # Vacío (default) = un único engine usando la instalación del PATH del
-    # sistema, igual que el comportamiento original (todos los clientes
-    # comparten un engine y se serializan).
-    "matlab-roots": "C:\\Program Files\\MATLAB\\R2025b_cuenta2, C:\\Program Files\\MATLAB\\R2025b",
+    # Vacío = un único MATLAB_ROOT (el del PATH del sistema / modulo cargado),
+    # y MatlabEnginePool simplemente abre N engines contra esa MISMA
+    # instalación (vale en Hydra: licencia de red compartida, no hace falta
+    # más de una instalación). Solo en Windows (PC local) usamos 2 cuentas/
+    # instalaciones separadas porque ahí el licenciamiento es por cuenta.
+    "matlab-roots": (
+        "C:\\Program Files\\MATLAB\\R2025b_cuenta2, C:\\Program Files\\MATLAB\\R2025b"
+        if sys.platform == "win32" else ""
+    ),
 }
 
 
