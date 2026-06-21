@@ -31,6 +31,15 @@ conda activate fedcsl-env || true
 _FEDCSL_BIN=$(conda env list | awk '/fedcsl-env[^_]/{print $NF}')/bin
 export PATH="${_FEDCSL_BIN}:$PATH"
 
+# conda activate puede pisar el LD_LIBRARY_PATH que puso el modulo MATLAB
+# (algunos activate.d de conda-forge lo resetean). Lo volvemos a inyectar
+# DESPUES de activar el env, calculando MATLAB_ROOT desde el binario `matlab`
+# que ya quedo en PATH por el module load de arriba.
+if command -v matlab >/dev/null 2>&1; then
+    _MATLAB_ROOT="$(dirname "$(dirname "$(readlink -f "$(command -v matlab)")")")"
+    export LD_LIBRARY_PATH="$_MATLAB_ROOT/bin/glnxa64:$_MATLAB_ROOT/extern/bin/glnxa64:$_MATLAB_ROOT/sys/os/glnxa64:${LD_LIBRARY_PATH:-}"
+fi
+
 # ── Proyecto ──────────────────────────────────────────────────────────────────
 PROJECT_DIR="${PROJECT_DIR:-$VSC_DATA/FedCSL-Flower}"
 cd "$PROJECT_DIR"
