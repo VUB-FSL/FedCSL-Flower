@@ -1,0 +1,72 @@
+#!/bin/bash
+# =============================================================================
+# FedCSL-Flower — entorno COMUN para todos los jobs de VUB Hydra.
+# NO se envia directamente: los .pbs lo cargan con `source hpc/hydra_env.pbs`.
+#
+# Adaptado de FedDAG-Flower/hpc/hydra_env.pbs. Diferencia clave: aqui ademas
+# hay que cargar el modulo de MATLAB (motor de calculo de FedCSL) y exponer
+# el MATLAB Engine API for Python dentro del conda env.
+# =============================================================================
+
+# ── Modulos y entorno conda ───────────────────────────────────────────────────
+module purge
+module load SciPy-bundle/2025.06-gfbf-2025a networkx/3.5-gfbf-2025a \
+            scikit-learn/1.7.0-gfbf-2025a Miniconda3/23.9.0-0
+
+# MATLAB: cargar el modulo del cluster (licencia gestionada por el servidor
+# central de Hydra, NO por cuenta individual -> no hace falta el truco de
+# "varias instalaciones" que usamos en Windows con cuenta ULB/VUB).
+# Ajusta la version exacta tras correr `module avail MATLAB` en Hydra.
+module load MATLAB/2024a 2>/dev/null || module load MATLAB 2>/dev/null \
+    || echo "[WARN] No se pudo cargar un modulo MATLAB - revisa 'module avail MATLAB'"
+
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate fedcsl-env || true
+_FEDCSL_BIN=$(conda env list | awk '/fedcsl-env[^_]/{print $NF}')/bin
+export PATH="${_FEDCSL_BIN}:$PATH"
+
+# ── Proyecto ──────────────────────────────────────────────────────────────────
+PROJECT_DIR="${PROJECT_DIR:-$VSC_DATA/FedCSL-Flower}"
+cd "$PROJECT_DIR"
+mkdir -p logs
+
+# ── Ray: ruta corta en /tmp (limite de 107 chars de los Unix sockets) ─────────
+export RAY_TMPDIR="/tmp/r${SLURM_JOB_ID}"
+export RAY_DISABLE_MEMORY_MONITOR=1
+export RAY_NUM_CPUS="${SLURM_CPUS_PER_TASK:-8}"
+
+# ── Flower: SuperLink aislado por job (mismo motivo que en FedDAG) ────────────
+export FLWR_HOME="/tmp/flwr_${SLURM_JOB_ID}"
+export HOME="/tmp/home_${SLURM_JOB_ID}"
+mkdir -p "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
+
+# ── MATLAB engine: cuantos engines arrancar en paralelo ───────────────────────
+# En Windows usabamos matlab-roots=cuenta1,cuenta2 (2 instalaciones = 2 cuentas).
+# En Hydra hay UNA sola instalacion (la del modulo) detras de un servidor de
+# licencias concurrente -> deja matlab-roots="" (vacio) en pyproject.toml /
+# --run-config para este job. La paralelizacion real viene de cuantos engines
+# arranque MatlabEnginePool, no de cuentas distintas. Ver notas en hpc/README
+# sobre el numero de asientos ("seats") disponibles antes de subir num-clients.
+
+# ── Limpieza garantizada (tambien si el job falla o se cancela) ──────────────
+_fedcsl_cleanup() { rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"; }
+trap _fedcsl_cleanup EXIT
+
+# ── Banner de diagnostico ─────────────────────────────────────────────────────
+echo "======================================================"
+echo "  Job ID    : $SLURM_JOB_ID"
+echo "  Node      : $SLURMD_NODENAME"
+echo "  CPUs/task : $SLURM_CPUS_PER_TASK"
+echo "  Project   : $PROJECT_DIR"
+echo "  Start     : $(date)"
+python -c "
+import sys, flwr
+print(f'  Python    : {sys.version.split()[0]}')
+print(f'  flwr      : {flwr.__version__}')
+try:
+    import matlab.engine
+    print('  matlab    : OK (engine importable)')
+except Exception as exc:
+    print(f'  matlab    : NO DISPONIBLE -> {exc}')
+"
+echo "======================================================"

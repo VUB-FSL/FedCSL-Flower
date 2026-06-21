@@ -1,0 +1,57 @@
+#!/bin/bash
+# =============================================================================
+# FedCSL-Flower — job batch de experimentos (CSV) en VUB Hydra.
+#
+# Hydra usa SLURM; la extension .pbs es solo convencion del grupo (igual que
+# en FedDAG-Flower). Reusa scripts/run_experiments.py directamente: ya tiene
+# --batch/--machine, no hace falta un run_batch_hpc.py separado.
+#
+# Enviar (SIEMPRE desde la raiz del proyecto, con logs/ creada):
+#   mkdir -p logs
+#   sbatch hpc/hydra_job.pbs
+#   sbatch --export=ALL,EXP_RANGE="1-5",INPUT_CSV="results/PC/experiments.csv" hpc/hydra_job.pbs
+#
+# Seguimiento:
+#   squeue -u $USER
+#   scancel <JOBID>
+#   tail -f logs/fedcsl_<JOBID>.out
+# =============================================================================
+
+#SBATCH --job-name=fedcsl_exp
+#SBATCH --output=logs/fedcsl_%j.out
+#SBATCH --error=logs/fedcsl_%j.out
+#SBATCH --time=72:00:00
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem-per-cpu=6G
+#SBATCH --partition=zen4
+#SBATCH --mail-type=BEGIN,END,FAIL
+#SBATCH --mail-user=kami.obregon.4689@gmail.com
+
+set -euo pipefail
+source "$(dirname "$0")/hydra_env.pbs" 2>/dev/null || source hpc/hydra_env.pbs
+
+# ── Parametros (editables aqui o via sbatch --export) ─────────────────────────
+EXP_RANGE="${EXP_RANGE:-1}"
+INPUT_CSV="${INPUT_CSV:-results/PC/experiments.csv}"
+MACHINE="${MACHINE:-Hydra}"
+
+echo "  EXP_RANGE : $EXP_RANGE"
+echo "  INPUT_CSV : $INPUT_CSV"
+echo "  MACHINE   : $MACHINE"
+echo ""
+
+# run_experiments.py lee experiments.csv de results/<machine>/experiments.csv,
+# asi que si vienes de otro CSV (p.ej. el de tu PC), copialo primero:
+mkdir -p "results/${MACHINE}"
+if [ "$INPUT_CSV" != "results/${MACHINE}/experiments.csv" ]; then
+    cp "$INPUT_CSV" "results/${MACHINE}/experiments.csv"
+fi
+
+python scripts/run_experiments.py --machine "$MACHINE" --batch "$EXP_RANGE"
+
+echo ""
+echo "  Finished : $(date)"
+echo "  Resultados en results/${MACHINE}/{results.csv,timing_summary.csv}"
+echo "  Lap times por cliente en results/${MACHINE}/timing/"

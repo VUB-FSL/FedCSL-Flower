@@ -24,6 +24,7 @@ run their MATLAB calls in parallel instead of queueing on a single one.
 
 import os
 import sys
+import time
 
 import numpy as np
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
@@ -133,8 +134,10 @@ def _train_round1(
     client_idx: int,
 ) -> Message:
     """Step 1-1 + 1-2: HITON-PC for all variables + client weight w_k."""
-    print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)...")
+    engine_idx = getattr(bridge, "engine_idx", 0)
+    print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)... engine={bridge.label}")
 
+    t0 = time.time()
     pvals_all = []
     cn_mask   = np.zeros((n_vars, n_vars), dtype=np.float32)
 
@@ -145,10 +148,17 @@ def _train_round1(
         pvals_all.extend(pvals_i[i:].tolist())
 
     w_k = bridge.calculate_weight(np.array(pvals_all), alpha)
-    print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f}")
+    t_round = time.time() - t0
+    print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s (engine={bridge.label})")
 
     arrays  = ArrayRecord([cn_mask.flatten()])
-    metrics = MetricRecord({"weight": w_k, "num-examples": float(dataset.shape[0])})
+    metrics = MetricRecord({
+        "weight": w_k,
+        "num-examples": float(dataset.shape[0]),
+        "client-idx": float(client_idx),
+        "engine-idx": float(engine_idx),
+        "time-round-s": float(t_round),
+    })
     content = RecordDict({"arrays": arrays, "metrics": metrics})
     return Message(content=content, reply_to=msg)
 
@@ -157,14 +167,23 @@ def _train_round2(msg, bridge, dataset, n_vars, client_idx):
     """Step 3: receive skeleton S*, orient with local hill-climbing."""
     skeleton_flat = msg.content["arrays"].to_numpy_ndarrays()[0]
     skeleton      = skeleton_flat.reshape(n_vars, n_vars)
+    engine_idx    = getattr(bridge, "engine_idx", 0)
 
-    print(f"  [Client {client_idx}] R2 starting...")
+    print(f"  [Client {client_idx}] R2 starting... engine={bridge.label}")
 
+    t0 = time.time()
     A_k = bridge.hill_climb(dataset, skeleton)
+    t_round = time.time() - t0
 
-    print(f"  [Client {client_idx}] R2 done - {int(A_k.sum())} edges")
+    print(f"  [Client {client_idx}] R2 done - {int(A_k.sum())} edges time={t_round:.2f}s (engine={bridge.label})")
 
     arrays  = ArrayRecord([A_k.astype(np.float32).flatten()])
-    metrics = MetricRecord({"oriented-edges": float(A_k.sum()), "num-examples": float(dataset.shape[0])})
+    metrics = MetricRecord({
+        "oriented-edges": float(A_k.sum()),
+        "num-examples": float(dataset.shape[0]),
+        "client-idx": float(client_idx),
+        "engine-idx": float(engine_idx),
+        "time-round-s": float(t_round),
+    })
     content = RecordDict({"arrays": arrays, "metrics": metrics})
     return Message(content=content, reply_to=msg)

@@ -251,7 +251,9 @@ class MatlabEnginePool:
             acc_label = os.path.basename(root.rstrip("\\/")) if root else "default"
             label = f"engine{i}:{acc_label}"
             print(f"[MatlabEnginePool] Arrancando {label} ({i + 1}/{len(roots)}) (matlab_root={root or '(default)'})...")
-            self._bridges.append(MatlabBridge(matlab_src_path, matlab_root=root, label=label))
+            bridge = MatlabBridge(matlab_src_path, matlab_root=root, label=label)
+            bridge.engine_idx = i  # índice de engine dentro del pool (round-robin), para logs/timing
+            self._bridges.append(bridge)
         resumen = ", ".join(f"engine{i}=pid:{b.pid}" for i, b in enumerate(self._bridges))
         print(f"[MatlabEnginePool] Pool listo con {len(self._bridges)} engine(s): {resumen}")
 

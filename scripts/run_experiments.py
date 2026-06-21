@@ -20,6 +20,7 @@ Run:
 import argparse
 import csv
 import importlib
+import json
 import os
 import shutil
 import subprocess
@@ -49,6 +50,13 @@ RESULTS_COLUMNS = [
     "alpha", "max_k", "data_seed",
     "is_dag", "shd", "tpr", "fdr", "fpr", "f1", "gscore",
     "precision", "recall", "tp", "fp", "fn", "n_edges_skeleton", "elapsed_s",
+]
+# Timing breakdown ("F1" lap times), one row per run — separate file so it
+# never touches the existing results.csv schema above.
+TIMING_SUMMARY_COLUMNS = [
+    "model_id", "exp_id", "timestamp", "dataset", "machine", "num_clients",
+    "round1_wall_s", "round2_wall_s", "train_elapsed_s", "results_time_s",
+    "total_server_s", "outer_elapsed_s",
 ]
 
 # config key (hyphen) → CSV column (underscore)
@@ -113,14 +121,48 @@ def save_experiment_artifacts(output_dir: str, model_id: int, machine: str) -> s
     return str(models_dir)
 
 
+# ── timing ("F1") artifacts written by fedcsl/server_app.py ──────────────────
+def _timing_dir(machine: str) -> Path:
+    p = Path(PROJECT_DIR) / "results" / machine / "timing"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def load_timing_summary(output_dir: str) -> dict | None:
+    """Read timing_summary.json written by the server (output-dir), then delete it
+    so a stale file from a run that crashed before producing one can't leak into
+    the next run's record."""
+    p = Path(output_dir) / "timing_summary.json"
+    if not p.exists():
+        return None
+    try:
+        with open(p, "r") as f:
+            data = json.load(f)
+    finally:
+        p.unlink(missing_ok=True)
+    return data
+
+
+def save_timing_artifacts(output_dir: str, model_id: int, machine: str) -> str | None:
+    """Move timing_clients.csv (per-client lap times) into results/<machine>/timing/."""
+    src = Path(output_dir) / "timing_clients.csv"
+    if not src.exists():
+        return None
+    dst = _timing_dir(machine) / f"timing_{model_id:04d}.csv"
+    shutil.move(str(src), str(dst))
+    return str(dst)
+
+
 # ── CSV manager (unit-testable) ──────────────────────────────────────────────
 class CsvManager:
     def __init__(self, machine: str):
         self.machine = machine
         self.exp_csv = _results_dir(machine) / "experiments.csv"
         self.res_csv = _results_dir(machine) / "results.csv"
+        self.timing_csv = _results_dir(machine) / "timing_summary.csv"
         self._ensure(self.exp_csv, EXPERIMENTS_COLUMNS)
         self._ensure(self.res_csv, RESULTS_COLUMNS)
+        self._ensure(self.timing_csv, TIMING_SUMMARY_COLUMNS)
 
     @staticmethod
     def _ensure(path: Path, cols: list):
@@ -167,6 +209,23 @@ class CsvManager:
             "precision", "recall", "tp", "fp", "fn", "n_edges_skeleton", "elapsed_s")})
         with open(self.res_csv, "a", newline="", encoding="utf-8") as f:
             csv.DictWriter(f, fieldnames=RESULTS_COLUMNS, extrasaction="ignore").writerow(row)
+
+    def append_timing(self, model_id: int, exp_id: int, timing: dict, outer_elapsed: float) -> None:
+        """One row per run with the server-side timing breakdown ('F1' summary)."""
+        row = {
+            "model_id": model_id, "exp_id": exp_id,
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "dataset": timing.get("dataset"), "machine": self.machine,
+            "num_clients": timing.get("num_clients"),
+            "round1_wall_s": timing.get("round1_wall_s"),
+            "round2_wall_s": timing.get("round2_wall_s"),
+            "train_elapsed_s": timing.get("train_elapsed_s"),
+            "results_time_s": timing.get("results_time_s"),
+            "total_server_s": timing.get("total_server_s"),
+            "outer_elapsed_s": outer_elapsed,
+        }
+        with open(self.timing_csv, "a", newline="", encoding="utf-8") as f:
+            csv.DictWriter(f, fieldnames=TIMING_SUMMARY_COLUMNS, extrasaction="ignore").writerow(row)
 
     def load_experiments_range(self, id_range: str) -> list:
         if not self.exp_csv.exists():
@@ -313,6 +372,12 @@ def run_and_record(cfg: dict, exp_id: int, mgr: CsvManager, visualize: bool = Fa
     model_id = mgr.next_model_id()
     save_experiment_artifacts(PROJECT_DIR, model_id, mgr.machine)
     mgr.append_result(model_id, exp_id, cfg, metrics)
+
+    timing_summary = load_timing_summary(PROJECT_DIR)
+    save_timing_artifacts(PROJECT_DIR, model_id, mgr.machine)
+    if timing_summary:
+        mgr.append_timing(model_id, exp_id, timing_summary, elapsed)
+
     print(f"\n  [OK] model_id={model_id} exp_id={exp_id} | "
           f"dataset={cfg.get('dataset')} SHD={metrics['shd']} F1={metrics['f1']:.4f} "
           f"is_dag={metrics['is_dag']} ({elapsed:.1f}s)")
