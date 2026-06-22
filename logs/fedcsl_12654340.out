@@ -1,0 +1,277 @@
+======================================================
+  Job ID    : 12654340
+  Node      : node607
+  CPUs/task : 8
+  /dev/shm  : 189G total, 189G free
+  sched_aff : 8 cpus visibles a Python
+  Project   : /data/brussel/118/vsc11801/FedCSL-Flower
+  Start     : Mon Jun 22 19:23:27 CEST 2026
+  Python    : 3.12.13
+  flwr      : 1.31.0
+  matlab    : OK (engine importable)
+======================================================
+  MACHINE     : Hydra
+  DATASET     : sachs
+  NUM_CLIENTS : 5
+  EXP_RANGE   : <no usado, modo suelto>
+  INPUT_CSV   : <no usado, modo suelto>
+
+>>> Ray sizing: host_cpus=8 num_clients=5 num_parallel=5 client_cpus=1 actor_pool≈8 (=> up to 5 MATLAB engines/seats in parallel)
+>>> CMD: /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/bin/python -c from flwr.cli.app import app; app() run . local-simulation --stream --federation-config num-supernodes=5 --federation-config client-resources-num-cpus=1 --federation-config init-args-num-cpus=8 --federation-config init-args-num-gpus=0 --run-config dataset="sachs" num-clients=5 output-dir="/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower"
+🎊 Successfully started run 16681435860984920342
+[92mINFO [0m:      Starting logstream for run_id `16681435860984920342`
+[92mINFO [0m:      Starting Flower Simulation
+Successfully installed fedcsl-flower to /tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342.
+[91mERROR [0m:     LoadClientAppError exception encountered. Terminating simulation in 10s
+ERROR:flwr:LoadClientAppError exception encountered. Terminating simulation in 10s
+[91mERROR [0m:     An exception occurred !! Unable to load module fedcsl.client_app
+
+
+The object reference string should have the form <module>:<attribute>. Valid
+examples include `client:app` and `project.package.module:wrapper.app`. It must
+refer to a module on the PYTHONPATH and the module needs to have the specified
+attribute.
+
+ERROR:flwr:An exception occurred !! Unable to load module fedcsl.client_app
+
+
+The object reference string should have the form <module>:<attribute>. Valid
+examples include `client:app` and `project.package.module:wrapper.app`. It must
+refer to a module on the PYTHONPATH and the module needs to have the specified
+attribute.
+
+[91mERROR [0m:     Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 170, in load_app
+    module = importlib.import_module(module_str)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 999, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/client_app.py", line 40, in <module>
+    from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/matlab_bridge.py", line 25, in <module>
+    import matlab
+ModuleNotFoundError: No module named 'matlab'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 306, in _main_loop
+    vce.start_vce(
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 391, in start_vce
+    raise loadapp_ex
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 362, in start_vce
+    client_app = app_fn()
+                 ^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 350, in _load
+    return get_load_client_app_fn(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/clientapp/utils.py", line 103, in _load
+    client_app = load_app(client_app_ref, LoadClientAppError, runtime_app_dir)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 175, in load_app
+    raise error_type(
+flwr.clientapp.client_app.LoadClientAppError: Unable to load module fedcsl.client_app
+
+
+The object reference string should have the form <module>:<attribute>. Valid
+examples include `client:app` and `project.package.module:wrapper.app`. It must
+refer to a module on the PYTHONPATH and the module needs to have the specified
+attribute.
+
+
+ERROR:flwr:Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 170, in load_app
+    module = importlib.import_module(module_str)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 999, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/client_app.py", line 40, in <module>
+    from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/matlab_bridge.py", line 25, in <module>
+    import matlab
+ModuleNotFoundError: No module named 'matlab'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 306, in _main_loop
+    vce.start_vce(
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 391, in start_vce
+    raise loadapp_ex
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 362, in start_vce
+    client_app = app_fn()
+                 ^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 350, in _load
+    return get_load_client_app_fn(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/clientapp/utils.py", line 103, in _load
+    client_app = load_app(client_app_ref, LoadClientAppError, runtime_app_dir)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 175, in load_app
+    raise error_type(
+flwr.clientapp.client_app.LoadClientAppError: Unable to load module fedcsl.client_app
+
+
+The object reference string should have the form <module>:<attribute>. Valid
+examples include `client:app` and `project.package.module:wrapper.app`. It must
+refer to a module on the PYTHONPATH and the module needs to have the specified
+attribute.
+
+
+[91mERROR [0m:     Simulation raised an exception
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 170, in load_app
+    module = importlib.import_module(module_str)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 999, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/client_app.py", line 40, in <module>
+    from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/matlab_bridge.py", line 25, in <module>
+    import matlab
+ModuleNotFoundError: No module named 'matlab'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 306, in _main_loop
+    vce.start_vce(
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 391, in start_vce
+    raise loadapp_ex
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 362, in start_vce
+    client_app = app_fn()
+                 ^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 350, in _load
+    return get_load_client_app_fn(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/clientapp/utils.py", line 103, in _load
+    client_app = load_app(client_app_ref, LoadClientAppError, runtime_app_dir)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 175, in load_app
+    raise error_type(
+flwr.clientapp.client_app.LoadClientAppError: Unable to load module fedcsl.client_app
+
+
+The object reference string should have the form <module>:<attribute>. Valid
+examples include `client:app` and `project.package.module:wrapper.app`. It must
+refer to a module on the PYTHONPATH and the module needs to have the specified
+attribute.
+
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/app.py", line 265, in run_simulation_process
+    context = _run_simulation(
+              ^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 467, in _run_simulation
+    updated_context = _main_loop(*args)
+                      ^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 328, in _main_loop
+    raise RuntimeError("An error was encountered. Ending simulation.") from ex
+RuntimeError: An error was encountered. Ending simulation.
+ERROR:flwr:Simulation raised an exception
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 170, in load_app
+    module = importlib.import_module(module_str)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 999, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/client_app.py", line 40, in <module>
+    from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
+  File "/tmp/flwr_12637138/apps/kamil.fedcsl-flower.2.0.0.fe374342/fedcsl/matlab_bridge.py", line 25, in <module>
+    import matlab
+ModuleNotFoundError: No module named 'matlab'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 306, in _main_loop
+    vce.start_vce(
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 391, in start_vce
+    raise loadapp_ex
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 362, in start_vce
+    client_app = app_fn()
+                 ^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/server/superlink/fleet/vce/vce_api.py", line 350, in _load
+    return get_load_client_app_fn(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/clientapp/utils.py", line 103, in _load
+    client_app = load_app(client_app_ref, LoadClientAppError, runtime_app_dir)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/common/object_ref.py", line 175, in load_app
+    raise error_type(
+flwr.clientapp.client_app.LoadClientAppError: Unable to load module fedcsl.client_app
+
+
+The object reference string should have the form <module>:<attribute>. Valid
+examples include `client:app` and `project.package.module:wrapper.app`. It must
+refer to a module on the PYTHONPATH and the module needs to have the specified
+attribute.
+
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/app.py", line 265, in run_simulation_process
+    context = _run_simulation(
+              ^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 467, in _run_simulation
+    updated_context = _main_loop(*args)
+                      ^^^^^^^^^^^^^^^^^
+  File "/user/brussel/118/vsc11801/.conda/envs/fedag-env/lib/python3.12/site-packages/flwr/simulation/run_simulation.py", line 328, in _main_loop
+    raise RuntimeError("An error was encountered. Ending simulation.") from ex
+RuntimeError: An error was encountered. Ending simulation.
+DEBUG:flwr:[flwr-simulation] Will push Simulation task output
+INFO:fedcsl.datasets.benchmarks:Benchmark 'sachs' load: 11 nodes, 17 edges, DAG=True
+[FedCSL] dataset=sachs n_vars=11 clients=5 scheme=unequal alpha=0.01 max_k=3
+[92mINFO [0m:      Starting FedCSLStrategy strategy:
+INFO:flwr:Starting FedCSLStrategy strategy:
+[92mINFO [0m:      	├── Number of rounds: 2
+INFO:flwr:	├── Number of rounds: 2
+[92mINFO [0m:      	├── ArrayRecord (0.00 MB)
+INFO:flwr:	├── ArrayRecord (0.00 MB)
+[92mINFO [0m:      	├── ConfigRecord (train): (empty!)
+INFO:flwr:	├── ConfigRecord (train): (empty!)
+[92mINFO [0m:      	├── ConfigRecord (evaluate): (empty!)
+INFO:flwr:	├── ConfigRecord (evaluate): (empty!)
+FedCSLStrategy — 2 rounds: Neighbor Learning + Orientation
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      [ROUND 1/2]
+INFO:flwr:[ROUND 1/2]
+  [SKIP] No artifacts produced (exit=0). Not recorded.
+
+  Finished : Mon Jun 22 19:25:09 CEST 2026
+  Resultados en results/Hydra/{results.csv,timing_summary.csv}
+  Lap times por cliente en results/Hydra/timing/
