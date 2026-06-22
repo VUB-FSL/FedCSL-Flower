@@ -66,14 +66,26 @@ mkdir -p "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
 # dejo un daemon vivo bajo fedag-env), el nuevo `flwr run` se engancha a EL y
 # carga el ClientApp en el env equivocado -> "ModuleNotFoundError: No module
 # named 'matlab'" -> LoadClientAppError -> la simulacion aborta en la ronda 1.
-# Por eso matamos cualquier proceso Flower del usuario ANTES de arrancar (y de
-# nuevo al salir, mas abajo) para garantizar un runtime fresco en fedcsl-env.
-# NOTA: 'flwr run local-simulation' no puede compartir nodo con otro job suyo
-# (mismo socket local), asi que no lances dos jobs FedCSL en el mismo nodo.
+#
+# IMPORTANTE: matamos SOLO daemons "stale", NUNCA los de otros jobs Flower del
+# usuario que sigan activos (p.ej. otra estrategia corriendo en paralelo). Un
+# daemon se considera stale si su SLURM_JOB_ID ya no aparece en `squeue` (job
+# terminado) o es el de ESTE job (util en el trap de salida). pgrep solo ve
+# procesos de ESTE nodo, asi que jobs en otros nodos nunca se tocan.
 _fedcsl_kill_flower() {
-    pkill -9 -u "$USER" -f \
+    local active pid jid
+    active=" $(squeue -h -u "$USER" -o '%i' 2>/dev/null | tr '\n' ' ') "
+    for pid in $(pgrep -u "$USER" -f \
         'flower-superlink|flower-superexec|flower-supernode|flower-simulation|flwr-simulation|flwr-serverapp|flwr-clientapp' \
-        2>/dev/null || true
+        2>/dev/null); do
+        jid=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^SLURM_JOB_ID=//p')
+        # Respetar daemons de OTRO job del usuario que siga activo en la cola.
+        if [ -n "$jid" ] && [ "$jid" != "${SLURM_JOB_ID:-}" ] && [[ "$active" == *" $jid "* ]]; then
+            continue
+        fi
+        kill -9 "$pid" 2>/dev/null && \
+            echo "[cleanup] daemon Flower stale pid=$pid (SLURM_JOB_ID=${jid:-?}) eliminado"
+    done
 }
 _fedcsl_kill_flower
 sleep 1   # dar tiempo a que liberen el socket local antes de `flwr run`

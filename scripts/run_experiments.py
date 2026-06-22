@@ -256,7 +256,10 @@ def _kill_stale_flower() -> None:
         for name in ("flower-superlink.exe", "flwr-simulation.exe", "raylet.exe"):
             subprocess.run(["taskkill", "/F", "/IM", name, "/T"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    else:
+    elif not os.environ.get("SLURM_JOB_ID"):
+        # Local dev only. Under SLURM the cleanup is done safely (squeue-aware,
+        # sparing the user's OTHER active Flower jobs) by hpc/hydra_env.pbs, so
+        # we must NOT run a blunt user-wide pkill here that could kill siblings.
         pattern = ("flower-superlink|flower-superexec|flower-supernode|"
                    "flower-simulation|flwr-simulation|flwr-serverapp|flwr-clientapp")
         subprocess.run(["pkill", "-9", "-u", os.environ.get("USER", ""), "-f", pattern],
