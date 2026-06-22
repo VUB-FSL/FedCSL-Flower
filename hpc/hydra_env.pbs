@@ -60,6 +60,18 @@ export FLWR_HOME="/tmp/flwr_${SLURM_JOB_ID}"
 export HOME="/tmp/home_${SLURM_JOB_ID}"
 mkdir -p "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
 
+# ── Puerto UNICO del SuperLink local (LA causa raiz del bug fedag-env) ─────────
+# `flwr run ... local-simulation` (address=":local:") sondea un Control API en un
+# puerto FIJO (127.0.0.1:39093 por defecto). Si ya hay un SuperLink escuchando ahi
+# —p.ej. un job FedDAG (fedag-env) que cayo en el MISMO nodo y arranco primero—,
+# Flower NO arranca uno nuevo: se engancha a ese y corre el ClientApp en el env
+# equivocado -> "ModuleNotFoundError: No module named 'matlab'". El puerto es
+# configurable via FLWR_LOCAL_CONTROL_API_PORT, asi que le damos uno UNICO por job
+# (derivado del SLURM_JOB_ID): garantiza que cada FedCSL arranque su PROPIO
+# SuperLink en fedcsl-env y nunca reuse el de otro job. Rango 20000-29999 (debajo
+# del rango efimero 32768+ que usa el serverappio :0, y != 39093 de FedDAG).
+export FLWR_LOCAL_CONTROL_API_PORT="$(( 20000 + SLURM_JOB_ID % 10000 ))"
+
 # ── Matar daemons Flower STALE en este nodo (raiz del fallo del job 12653642) ──
 # Flower 'local-simulation' REUTILIZA un SuperLink/SuperExec local ya corriendo.
 # Si un job previo en este nodo termino sin matar el suyo (paso con job 12637140:
@@ -124,6 +136,8 @@ echo "  Node      : $SLURMD_NODENAME"
 echo "  CPUs/task : $SLURM_CPUS_PER_TASK"
 echo "  /dev/shm  : $(df -h /dev/shm 2>/dev/null | awk 'NR==2{print $2" total, "$4" free"}')"
 echo "  sched_aff : $(python -c 'import os; print(len(os.sched_getaffinity(0)))' 2>/dev/null) cpus visibles a Python"
+echo "  FLWR_HOME : $FLWR_HOME"
+echo "  FLWR port : 127.0.0.1:$FLWR_LOCAL_CONTROL_API_PORT (SuperLink local unico de este job)"
 echo "  Project   : $PROJECT_DIR"
 echo "  Start     : $(date)"
 python -c "
