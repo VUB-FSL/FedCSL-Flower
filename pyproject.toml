@@ -63,6 +63,11 @@ discretize-strategy = "quantile"   # quantile | uniform | kmeans
 output-dir = "."            # overridden by run_experiments.py with an absolute path
 machine    = "PC"           # sub-folder under results/ and models/
 
+# ── MATLAB engine pool ───────────────────────────────────────────────────────
+# Comma-separated MATLAB install roots, one per engine. Empty = 1 shared engine
+# (default install on PATH/module). See fedcsl/matlab_bridge.py / hpc/hydra_job.pbs.
+matlab-roots = ""
+
 # ── Federation (simulation) ─────────────────────────────────────────────────
 # num-supernodes must equal num-clients. run_experiments.py overrides it via
 # --federation-config "num-supernodes=N" when num-clients differs from 5.
