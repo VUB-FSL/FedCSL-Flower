@@ -291,7 +291,7 @@ def _matlab_engine_issue() -> str | None:
         return f"{hint} [details: {exc}]"
 
 
-def run_once(cfg: dict, verbose: bool = True) -> tuple[int, str, float]:
+def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -> tuple[int, str, float]:
     """Run one `flwr run` with the given (hyphen-keyed) config. Returns (exit, output, elapsed)."""
     matlab_issue = _matlab_engine_issue()
     if matlab_issue:
@@ -303,28 +303,51 @@ def run_once(cfg: dict, verbose: bool = True) -> tuple[int, str, float]:
     run_cfg = dict(cfg)
     run_cfg["output-dir"] = PROJECT_DIR.replace("\\", "/")
 
-    # MATLAB engine is process-local and expensive to boot. Running one
-    # ClientApp actor at a time avoids multiple concurrent engine startups.
+    # ── Ray / Flower simulation resource sizing ──────────────────────────────
+    # Parallelism model (verified against Flower's RayBackend):
+    #   * Each ClientApp runs in its OWN Ray actor = its OWN OS process, and a
+    #     process starts exactly ONE MATLAB engine (matlab-roots="" -> a 1-engine
+    #     pool). So 1 concurrent client == 1 MATLAB engine == 1 license seat.
+    #   * The actor pool size (how many clients run AT THE SAME TIME) is, per
+    #     flwr/simulation/ray_transport/ray_actor.py::pool_size_from_resources,
+    #         floor(init_args_num_cpus / client_resources_num_cpus)
+    #     i.e. parallelism comes from the number of concurrent actors, NOT from
+    #     a per-process engine pool. To use N MATLAB seats in parallel we must
+    #     let N actors run at once.
     #
-    # IMPORTANT (Hydra/SLURM): os.cpu_count() reports the PHYSICAL cpu count
-    # of the whole node, not the cgroup-restricted slice SLURM actually gave
-    # this job (e.g. --cpus-per-task=8 on a 64-core shared node). Ray's
-    # RayBackend autodetects "all system resources" by default (see
-    # https://flower.ai/docs/framework/how-to-run-simulations.html), so if we
-    # let it see/request far more CPUs than the cgroup allows, the raylet can
-    # fail to start ("node timed out during startup ... GCS overloaded").
-    # os.sched_getaffinity(0) respects the cgroup CPU mask SLURM sets, so use
-    # that when available (Linux only; falls back to cpu_count on Windows).
+    # IMPORTANT (Hydra/SLURM): os.cpu_count() reports the PHYSICAL cpu count of
+    # the whole node, not the cgroup-restricted slice SLURM gave this job
+    # (--cpus-per-task=8 on a 64-core shared node). Ray autodetects "all system
+    # resources" by default, so letting it see/request more CPUs than the cgroup
+    # allows makes the raylet fail to start ("node timed out ... GCS overloaded").
+    # os.sched_getaffinity(0) respects the cgroup CPU mask (Linux; falls back to
+    # cpu_count on Windows), so pin ray.init(num_cpus=...) to exactly that.
     try:
         host_cpus = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
         host_cpus = os.cpu_count() or 1
     host_cpus = max(1, host_cpus)
+
+    # How many clients (= engines = seats) to run concurrently. Cap by the
+    # requested value, the number of clients, and host_cpus (can't run more
+    # actors than CPUs Ray sees). max_parallel=None -> try to run all clients
+    # in parallel.
+    want = int(max_parallel) if max_parallel else num_clients
+    num_parallel = max(1, min(want, num_clients, host_cpus))
+    # Choose CPUs-per-client so that floor(host_cpus / client_cpus) >= num_parallel.
+    client_cpus = max(1, host_cpus // num_parallel)
+    pool_actors = host_cpus // client_cpus
+    print(f">>> Ray sizing: host_cpus={host_cpus} num_clients={num_clients} "
+          f"num_parallel={num_parallel} client_cpus={client_cpus} "
+          f"actor_pool≈{pool_actors} (=> up to {min(pool_actors, num_clients)} "
+          f"MATLAB engines/seats in parallel)")
+
     fed_cfg = [
         f"num-supernodes={num_clients}",
-        f"client-resources-num-cpus={host_cpus}",
-        # Pin Ray's own ray.init() resource view to the same cgroup-restricted
-        # count instead of letting it autodetect the whole shared node.
+        # Small per-client CPU budget => many actors fit => clients run in parallel,
+        # each booting its own single MATLAB engine.
+        f"client-resources-num-cpus={client_cpus}",
+        # Pin Ray's ray.init() resource view to the cgroup-restricted count.
         f"init-args-num-cpus={host_cpus}",
         "init-args-num-gpus=0",
     ]
@@ -378,8 +401,9 @@ def _parse_skeleton_edges(output: str):
     return ""
 
 
-def run_and_record(cfg: dict, exp_id: int, mgr: CsvManager, visualize: bool = False) -> dict:
-    exit_code, output, elapsed = run_once(cfg)
+def run_and_record(cfg: dict, exp_id: int, mgr: CsvManager, visualize: bool = False,
+                   max_parallel: int | None = None) -> dict:
+    exit_code, output, elapsed = run_once(cfg, max_parallel=max_parallel)
     metrics = compute_metrics_from_npy(PROJECT_DIR)
     if not metrics:
         print(f"  [SKIP] No artifacts produced (exit={exit_code}). Not recorded.")
@@ -490,9 +514,15 @@ def main():
     p.add_argument("--alpha", type=float)
     p.add_argument("--max-k", type=int)
     p.add_argument("--num-server-rounds", type=int)
-    p.add_argument("--matlab-roots", help="comma-separated MATLAB install roots, one per engine "
-                                           "(repeat the same path N times on Hydra's shared network "
-                                           "license to get N parallel engines)")
+    p.add_argument("--matlab-roots", help="comma-separated MATLAB install roots for a "
+                                           "per-process engine pool (Windows multi-account "
+                                           "only). On Hydra leave empty: parallelism comes "
+                                           "from concurrent actors via --max-parallel-clients.")
+    p.add_argument("--max-parallel-clients", type=int,
+                   help="how many clients (= MATLAB engines = license seats) to run "
+                        "CONCURRENTLY. Each concurrent client is one Ray actor/process with "
+                        "one engine. Default: run all clients in parallel (capped by CPUs). "
+                        "On Hydra set this to your number of available MATLAB seats.")
     p.add_argument("--visualize", action="store_true")
     args = p.parse_args()
 
@@ -500,14 +530,16 @@ def main():
 
     if args.batch:
         for row in mgr.load_experiments_range(args.batch):
-            run_and_record(_cfg_from_csv_row(row), int(row["exp_id"]), mgr, visualize=args.visualize)
+            run_and_record(_cfg_from_csv_row(row), int(row["exp_id"]), mgr,
+                           visualize=args.visualize, max_parallel=args.max_parallel_clients)
         return
 
     cfg = _cfg_from_args(args)
     if cfg:  # at least one override → non-interactive single run
         exp_id = mgr.next_exp_id()
         mgr.append_experiment(exp_id, cfg)
-        run_and_record(cfg, exp_id, mgr, visualize=args.visualize)
+        run_and_record(cfg, exp_id, mgr, visualize=args.visualize,
+                       max_parallel=args.max_parallel_clients)
     else:
         interactive(args.machine)
 

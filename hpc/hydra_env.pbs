@@ -38,9 +38,10 @@ export PATH="${_FEDCSL_BIN}:$PATH"
 if command -v matlab >/dev/null 2>&1; then
     _MATLAB_ROOT="$(dirname "$(dirname "$(readlink -f "$(command -v matlab)")")")"
     export LD_LIBRARY_PATH="$_MATLAB_ROOT/bin/glnxa64:$_MATLAB_ROOT/extern/bin/glnxa64:$_MATLAB_ROOT/sys/os/glnxa64:${LD_LIBRARY_PATH:-}"
-    # Exportado para que hydra_job.pbs pueda construir matlab-roots=path,path,...
-    # (mismo path repetido N veces -> N engines contra la MISMA instalacion,
-    # cada uno toma 1 asiento de la licencia de red concurrente).
+    # Raiz de la instalacion MATLAB del modulo (informativo / por si se quiere
+    # forzar). El paralelismo NO se logra repitiendo este path: bajo Ray cada
+    # cliente corre en su propio proceso con un engine, y se controla cuantos
+    # corren a la vez con NUM_ENGINES -> --max-parallel-clients (ver hydra_job.pbs).
     export MATLAB_ROOT="$_MATLAB_ROOT"
 fi
 
@@ -74,10 +75,11 @@ EOF
 # ── MATLAB engine: cuantos engines arrancar en paralelo ───────────────────────
 # En Windows usabamos matlab-roots=cuenta1,cuenta2 (2 instalaciones = 2 cuentas).
 # En Hydra hay UNA sola instalacion (la del modulo) detras de un servidor de
-# licencias concurrente -> deja matlab-roots="" (vacio) en pyproject.toml /
-# --run-config para este job. La paralelizacion real viene de cuantos engines
-# arranque MatlabEnginePool, no de cuentas distintas. Ver notas en hpc/README
-# sobre el numero de asientos ("seats") disponibles antes de subir num-clients.
+# licencias concurrente -> matlab-roots="" (vacio): cada proceso arranca 1 engine.
+# La paralelizacion REAL viene de cuantos clientes corren a la vez (cada uno en
+# su actor/proceso Ray con su engine), controlado por NUM_ENGINES ->
+# --max-parallel-clients en hydra_job.pbs. NUM_ENGINES no debe exceder el numero
+# de asientos ("seats") concurrentes de la licencia de red.
 
 # ── Limpieza garantizada (tambien si el job falla o se cancela) ──────────────
 _fedcsl_cleanup() { rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"; }
