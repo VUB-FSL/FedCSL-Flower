@@ -23,6 +23,12 @@ BENCHMARK_SPECS: dict[str, tuple[int, int]] = {
     "sachs": (11, 17), # The Sachs dataset has 11 nodes and 17 edges in its DAG structure.
     "child": (20, 25), # The Child dataset has 20 nodes and 25 edges in its DAG structure.
     "alarm": (37, 46), # The Alarm dataset has 37 nodes and 46 edges in its DAG structure.
+    # Large bnlearn/bnrepository networks (no real observational data → synthetic
+    # samples via CPD sampling). These are BIG: pre-generate their caches once with
+    # scripts/prepare_benchmark.py before launching a federated job, otherwise the
+    # Ray workers would each download + parse + sample mid-run (slow / racey).
+    "pigs": (441, 592),   # 441 nodes, 592 arcs, 5618 parameters.
+    "link": (724, 1125),  # 724 nodes, 1125 arcs, 14211 parameters.
 }
 
 # Memory caches to avoid redundant computations within the same process. These are populated on demand.
