@@ -1,0 +1,22 @@
+======================================================
+  Job ID    : 12640608
+  Node      : node616
+  CPUs/task : 8
+  Project   : /data/brussel/118/vsc11801/FedCSL-Flower
+  Start     : Mon Jun 22 00:55:55 CEST 2026
+  Python    : 3.12.13
+  flwr      : 1.31.0
+  matlab    : NO DISPONIBLE -> libMatlabDataArray.so: cannot open shared object file: No such file or directory
+======================================================
+  MACHINE     : Hydra
+  DATASET     : sachs
+  NUM_CLIENTS : 5
+  EXP_RANGE   : <no usado, modo suelto>
+  INPUT_CSV   : <no usado, modo suelto>
+
+  [ERROR] MATLAB Engine API for Python is not importable. Install it from your MATLAB root: <matlabroot>/extern/engines/python (python setup.py install). [details: libMatlabDataArray.so: cannot open shared object file: No such file or directory]
+  [SKIP] No artifacts produced (exit=2). Not recorded.
+
+  Finished : Mon Jun 22 00:56:27 CEST 2026
+  Resultados en results/Hydra/{results.csv,timing_summary.csv}
+  Lap times por cliente en results/Hydra/timing/

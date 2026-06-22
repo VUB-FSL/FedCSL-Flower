@@ -1,0 +1,30 @@
+======================================================
+  Job ID    : 12641148
+  Node      : node604
+  CPUs/task : 8
+  Project   : /data/brussel/118/vsc11801/FedCSL-Flower
+  Start     : Mon Jun 22 02:28:24 CEST 2026
+  Python    : 3.12.13
+  flwr      : 1.31.0
+  matlab    : OK (engine importable)
+======================================================
+  MACHINE     : Hydra
+  DATASET     : sachs
+  NUM_CLIENTS : 5
+  EXP_RANGE   : <no usado, modo suelto>
+  INPUT_CSV   : <no usado, modo suelto>
+
+>>> CMD: /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/bin/python -c from flwr.cli.app import app; app() run . local-simulation --stream --federation-config num-supernodes=5 --federation-config client-resources-num-cpus=64 --run-config dataset="sachs" num-clients=5 output-dir="/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower"
+
+Flower configuration not found. Created default configuration at /tmp/flwr_12641148/config.toml
+
+╭─ Error ──────────────────────────────────────────────────────────────────────╮
+│ An unexpected error occurred while reading the Flower configuration file     │
+│ (/tmp/flwr_12641148/config.toml). SuperLink connection 'local-simulation'    │
+│ not found in the Flower configuration file (/tmp/flwr_12641148/config.toml). │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  [SKIP] No artifacts produced (exit=1). Not recorded.
+
+  Finished : Mon Jun 22 02:29:22 CEST 2026
+  Resultados en results/Hydra/{results.csv,timing_summary.csv}
+  Lap times por cliente en results/Hydra/timing/

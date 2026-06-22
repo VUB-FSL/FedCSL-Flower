@@ -1,0 +1,190 @@
+======================================================
+  Job ID    : 12652678
+  Node      : node614
+  CPUs/task : 8
+  Project   : /data/brussel/118/vsc11801/FedCSL-Flower
+  Start     : Mon Jun 22 14:22:32 CEST 2026
+  Python    : 3.12.13
+  flwr      : 1.31.0
+  matlab    : OK (engine importable)
+======================================================
+  MACHINE     : Hydra
+  DATASET     : sachs
+  NUM_CLIENTS : 5
+  EXP_RANGE   : <no usado, modo suelto>
+  INPUT_CSV   : <no usado, modo suelto>
+
+>>> CMD: /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/bin/python -c from flwr.cli.app import app; app() run . local-simulation --stream --federation-config num-supernodes=5 --federation-config client-resources-num-cpus=64 --run-config dataset="sachs" num-clients=5 output-dir="/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower"
+Starting local SuperLink on 127.0.0.1:39093...
+🎊 Successfully started run 13432955209726375599
+[92mINFO [0m:      Starting logstream for run_id `13432955209726375599`
+[92mINFO [0m:      Starting Flower Simulation
+Successfully installed fedcsl-flower to /tmp/flwr_12652678/apps/kamil.fedcsl-flower.2.0.0.8e386676.
+/user/brussel/118/vsc11801/.conda/envs/fedcsl-env/lib/python3.12/site-packages/psy/settings/mirt.py:17: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+  X_WEIGHTS.shape = 21, 1
+[22-06-2026 14:25:55] [datazets.datazets] [INFO] Downloading [sachs.zip] dataset from github source..
+[22-06-2026 14:25:58] [datazets.datazets] [INFO] Extracting files..
+DEBUG:flwr:Initialising: RayBackend
+DEBUG:flwr:Backend config: {'client_resources': {'num_cpus': 64, 'num_gpus': 0.0}, 'init_args': {'logging_level': 'WARNING', 'log_to_driver': True}, 'actor': {'tensorflow': 0}}
+INFO:fedcsl.datasets.benchmarks:Benchmark 'sachs' load: 11 nodes, 17 edges, DAG=True
+[FedCSL] dataset=sachs n_vars=11 clients=5 scheme=unequal alpha=0.01 max_k=3
+[92mINFO [0m:      Starting FedCSLStrategy strategy:
+INFO:flwr:Starting FedCSLStrategy strategy:
+[92mINFO [0m:      	├── Number of rounds: 2
+INFO:flwr:	├── Number of rounds: 2
+[92mINFO [0m:      	├── ArrayRecord (0.00 MB)
+INFO:flwr:	├── ArrayRecord (0.00 MB)
+[92mINFO [0m:      	├── ConfigRecord (train): (empty!)
+INFO:flwr:	├── ConfigRecord (train): (empty!)
+[92mINFO [0m:      	├── ConfigRecord (evaluate): (empty!)
+INFO:flwr:	├── ConfigRecord (evaluate): (empty!)
+FedCSLStrategy — 2 rounds: Neighbor Learning + Orientation
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      [ROUND 1/2]
+INFO:flwr:[ROUND 1/2]
+DEBUG:flwr:Constructed ActorPool with: 1 actors
+[36m(ClientAppActor pid=2668743)[0m /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/lib/python3.12/site-packages/psy/settings/mirt.py:17: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+[36m(ClientAppActor pid=2668743)[0m As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+[36m(ClientAppActor pid=2668743)[0m   X_WEIGHTS.shape = 21, 1
+[36m(ClientAppActor pid=2668743)[0m [MatlabEnginePool] Arrancando engine0:default (1/1) (matlab_root=(default))...
+[36m(ClientAppActor pid=2668743)[0m [MatlabBridge:engine0:default] Iniciando MATLAB engine (puede tardar ~15s)... matlab_root=(default del PATH)
+[36m(ClientAppActor pid=2668743)[0m [MatlabBridge:engine0:default] Esperando a que MATLAB engine se inicialice...
+[36m(ClientAppActor pid=2668743)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'sachs': DAG structure loaded from disk cache.
+[36m(ClientAppActor pid=2668743)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'sachs' load: 11 nodes, 17 edges, DAG=True
+[36m(ClientAppActor pid=2668743)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'sachs': loaded 10000 samples from disk cache (/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/data/benchmarks/sachs_30000.npy).
+[36m(ClientAppActor pid=2668743)[0m [MatlabBridge:engine0:default] Engine listo. pid=2669636 matlab_root=(default) src_path=/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower
+[36m(ClientAppActor pid=2668743)[0m [MatlabEnginePool] Pool listo con 1 engine(s): engine0=pid:2669636
+[36m(ClientAppActor pid=2668743)[0m   [Client 0] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 0] R1 starting (3000 samples)... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 0] R1 done - weight=0.7622 time=2.03s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 1] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 1] R1 starting (4500 samples)... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 1] R1 done - weight=0.6938 time=0.11s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 2] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 2] R1 starting (6000 samples)... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 2] R1 done - weight=0.7692 time=0.13s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 3] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 3] R1 starting (7500 samples)... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 3] R1 done - weight=0.7425 time=0.16s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 4] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 4] R1 starting (9000 samples)... engine=engine0:default
+
+[Server R1] Aggregating neighbours from 5 clients...
+  [Server R1] Weights: [0.7622 0.6938 0.7692 0.7425 0.7504]
+[36m(ClientAppActor pid=2668743)[0m   [Client 4] R1 done - weight=0.7504 time=0.22s (engine=engine0:default)
+  [Server R1] Skeleton: 19 edges
+[92mINFO [0m:      	└──> Aggregated MetricRecord: {'n_edges': 19.0}
+INFO:flwr:	└──> Aggregated MetricRecord: {'n_edges': 19.0}
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      [ROUND 2/2]
+INFO:flwr:[ROUND 2/2]
+[36m(ClientAppActor pid=2668743)[0m   [Client 0] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 0] R2 starting... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 0] R2 done - 17 edges time=0.27s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 1] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 1] R2 starting... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 1] R2 done - 17 edges time=0.03s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 2] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 2] R2 starting... engine=engine0:default
+
+  [Server R2] Aggregating orientations...
+  [Server R2] Final DAG: 17 directed edges
+[92mINFO [0m:      	└──> Aggregated MetricRecord: {'dag_edges': 17.0}
+INFO:flwr:	└──> Aggregated MetricRecord: {'dag_edges': 17.0}
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      Strategy execution finished in 278.61s
+INFO:flwr:Strategy execution finished in 278.61s
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      Final results:
+INFO:flwr:Final results:
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      	Global Arrays:
+INFO:flwr:	Global Arrays:
+[92mINFO [0m:      		ArrayRecord (0.001 MB)
+INFO:flwr:		ArrayRecord (0.001 MB)
+[92mINFO [0m:      	
+INFO:flwr:	
+[92mINFO [0m:      	Aggregated ClientApp-side Train Metrics:
+INFO:flwr:	Aggregated ClientApp-side Train Metrics:
+[92mINFO [0m:      	{1: {'n_edges': '1.9000e+01'}, 2: {'dag_edges': '1.7000e+01'}}
+INFO:flwr:	{1: {'n_edges': '1.9000e+01'}, 2: {'dag_edges': '1.7000e+01'}}
+[92mINFO [0m:      	
+INFO:flwr:	
+[92mINFO [0m:      	Aggregated ClientApp-side Evaluate Metrics:
+INFO:flwr:	Aggregated ClientApp-side Evaluate Metrics:
+[92mINFO [0m:      	{}
+INFO:flwr:	{}
+[92mINFO [0m:      	
+INFO:flwr:	
+[92mINFO [0m:      	ServerApp-side Evaluate Metrics:
+INFO:flwr:	ServerApp-side Evaluate Metrics:
+[92mINFO [0m:      	{}
+INFO:flwr:	{}
+[92mINFO [0m:      
+INFO:flwr:
+[36m(ClientAppActor pid=2668743)[0m   [Client 2] R2 done - 17 edges time=0.03s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 3] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 3] R2 starting... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 3] R2 done - 17 edges time=0.03s (engine=engine0:default)
+[36m(ClientAppActor pid=2668743)[0m   [Client 4] usando MATLAB engine0:default (pid=2669636)
+[36m(ClientAppActor pid=2668743)[0m   [Client 4] R2 starting... engine=engine0:default
+[36m(ClientAppActor pid=2668743)[0m   [Client 4] R2 done - 17 edges time=0.05s (engine=engine0:default)
+
+============================================================
+  FedCSL - Final Results (MetricsDAG, same metric as FedDAG)
+============================================================
+  dataset   = sachs   nodes = 11   clients = 5   scheme = unequal
+  is_dag    = True
+  SHD       = 3
+  TPR       = 0.8235
+  FDR       = 0.1765
+  FPR       = 0.0789
+  F1        = 0.8235
+  G-score   = 0.6471
+  Precision = 0.8235
+  Recall    = 0.8235
+  Time      = 278.61 s
+  [legacy FedCSL metric] SHD=3 F1=1.0000
+  artifacts -> /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/dag_final.npy , /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/test.npy
+============================================================
+
+============================================================
+  FedCSL - Timing (estilo parrilla F1, mas rapido primero)
+============================================================
+  Pos Cliente Engine   R1 (s)   R2 (s)  Total (s)
+    1       1      0     0.11     0.03       0.13
+    2       2      0     0.13     0.03       0.16
+    3       3      0     0.16     0.03       0.20
+    4       4      0     0.22     0.05       0.27
+    5       0      0     2.03     0.27       2.30
+============================================================
+  Round 1 (wall)        = 278.10 s
+  Round 2 (wall)        = 0.50 s
+  Train (strategy.start) = 278.61 s
+  Resultados (metricas+guardado) = 0.13 s
+  TOTAL servidor        = 278.74 s
+============================================================
+  timing -> /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/timing_clients.csv , /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/timing_summary.json
+DEBUG:flwr:ServerApp finished running.
+DEBUG:flwr:ServerApp finished running.
+DEBUG:flwr:Triggered stop event for Simulation Engine.
+DEBUG:flwr:Terminated 1 actors
+[36m(ClientAppActor pid=2668743)[0m [93mWARNING [0m:   Manually terminating ClientAppActor
+[36m(ClientAppActor pid=2668743)[0m WARNING:flwr:Manually terminating ClientAppActor
+DEBUG:flwr:Terminated RayBackend
+DEBUG:flwr:Stopping Simulation Engine now.
+DEBUG:flwr:[flwr-simulation] Will push Simulation task output
+
+  [OK] model_id=1 exp_id=4 | dataset=sachs SHD=3 F1=0.8235 is_dag=True (412.0s)
+
+  Finished : Mon Jun 22 14:30:52 CEST 2026
+  Resultados en results/Hydra/{results.csv,timing_summary.csv}
+  Lap times por cliente en results/Hydra/timing/
