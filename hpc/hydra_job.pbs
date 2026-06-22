@@ -1,3 +1,4 @@
+
 #!/bin/bash
 # =============================================================================
 # FedCSL-Flower — job batch de experimentos (CSV) en VUB Hydra.
@@ -42,35 +43,18 @@ DATASET="${DATASET:-}"
 NUM_CLIENTS="${NUM_CLIENTS:-}"
 EXP_RANGE="${EXP_RANGE:-}"
 INPUT_CSV="${INPUT_CSV:-}"
-# Cuantos clientes (= engines MATLAB = asientos de licencia) en PARALELO.
-# Bajo Ray cada cliente corre en su PROPIO actor/proceso con UN engine, asi que
-# el paralelismo lo da el numero de actores concurrentes, NO un pool de engines
-# por proceso (ese mecanismo viejo con matlab-roots=path,path,... arrancaba N
-# engines por proceso y desperdiciaba/agotaba asientos). NUM_ENGINES ahora se
-# traduce a --max-parallel-clients. Vacio = correr todos los num-clients en
-# paralelo (limitado por --cpus-per-task). Confirma seats disponibles con
-# hpc@vub.be / `module help MATLAB`: NUM_ENGINES no debe exceder los seats.
-NUM_ENGINES="${NUM_ENGINES:-}"
 
 echo "  MACHINE     : $MACHINE"
 echo "  DATASET     : ${DATASET:-<no usado, modo --batch>}"
 echo "  NUM_CLIENTS : ${NUM_CLIENTS:-<no usado, modo --batch>}"
 echo "  EXP_RANGE   : ${EXP_RANGE:-<no usado, modo suelto>}"
 echo "  INPUT_CSV   : ${INPUT_CSV:-<no usado, modo suelto>}"
-echo "  NUM_ENGINES : ${NUM_ENGINES:-<vacio = todos los clientes en paralelo>}"
 echo ""
-
-PARALLEL_ARG=()
-if [ -n "$NUM_ENGINES" ]; then
-    PARALLEL_ARG=(--max-parallel-clients "$NUM_ENGINES")
-    echo "  -> max-parallel-clients = $NUM_ENGINES (engines/seats MATLAB en paralelo)"
-fi
 
 if [ -n "$DATASET" ]; then
     # Modo suelto, como FedDAG: --dataset/--num-clients directos.
     ARGS=(--machine "$MACHINE" --dataset "$DATASET")
     [ -n "$NUM_CLIENTS" ] && ARGS+=(--num-clients "$NUM_CLIENTS")
-    ARGS+=("${PARALLEL_ARG[@]}")
     python scripts/run_experiments.py "${ARGS[@]}"
 else
     # Modo batch: EXP_RANGE sobre un experiments.csv.
@@ -80,7 +64,7 @@ else
     if [ "$INPUT_CSV" != "results/${MACHINE}/experiments.csv" ]; then
         cp "$INPUT_CSV" "results/${MACHINE}/experiments.csv"
     fi
-    python scripts/run_experiments.py --machine "$MACHINE" --batch "$EXP_RANGE" "${PARALLEL_ARG[@]}"
+    python scripts/run_experiments.py --machine "$MACHINE" --batch "$EXP_RANGE"
 fi
 
 echo ""
