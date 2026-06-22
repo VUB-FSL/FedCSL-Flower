@@ -1,3 +1,4 @@
 model_id,exp_id,timestamp,dataset,num_nodes,num_clients,num_samples,partition_scheme,alpha,max_k,data_seed,is_dag,shd,tpr,fdr,fpr,f1,gscore,precision,recall,tp,fp,fn,n_edges_skeleton,elapsed_s
 1,4,2026-06-22T14:30:52,sachs,11,5,,,,,,True,3,0.8235,0.1765,0.0789,0.8235,0.6471,0.8235,0.8235,14,3,3,19,411.98
 2,7,2026-06-22T16:54:28,sachs,11,5,,,,,,True,3,0.8235,0.1765,0.0789,0.8235,0.6471,0.8235,0.8235,14,3,3,19,370.74
+3,10,2026-06-22T19:49:26,sachs,11,5,,,,,,True,3,0.8235,0.1765,0.0789,0.8235,0.6471,0.8235,0.8235,14,3,3,19,363.88
