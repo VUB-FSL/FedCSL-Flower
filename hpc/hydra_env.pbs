@@ -55,6 +55,18 @@ export FLWR_HOME="/tmp/flwr_${SLURM_JOB_ID}"
 export HOME="/tmp/home_${SLURM_JOB_ID}"
 mkdir -p "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
 
+# Flower >= 1.26 ya no trae "local-simulation" como conexion incorporada: vive
+# en $FLWR_HOME/config.toml, normalmente creado una sola vez en ~/.flwr la
+# primera vez que se usa el CLI. Como aqui $FLWR_HOME es nuevo en cada job,
+# hay que generarlo nosotros antes de llamar a `flwr run ... local-simulation`.
+cat > "$FLWR_HOME/config.toml" <<'EOF'
+[superlink]
+default = "local-simulation"
+
+[superlink.local-simulation]
+address = ":local:"
+EOF
+
 # ── MATLAB engine: cuantos engines arrancar en paralelo ───────────────────────
 # En Windows usabamos matlab-roots=cuenta1,cuenta2 (2 instalaciones = 2 cuentas).
 # En Hydra hay UNA sola instalacion (la del modulo) detras de un servidor de
