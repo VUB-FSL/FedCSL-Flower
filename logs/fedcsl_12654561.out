@@ -1,0 +1,23 @@
+======================================================
+  Job ID    : 12654561
+  Node      : node603
+  CPUs/task : 8
+  /dev/shm  : 189G total, 189G free
+  sched_aff : 8 cpus visibles a Python
+  FLWR_HOME : /tmp/flwr_12654561
+  FLWR port : 127.0.0.1:24561 (SuperLink local unico de este job)
+  Project   : /data/brussel/118/vsc11801/FedCSL-Flower
+  Start     : Mon Jun 22 20:38:34 CEST 2026
+  Python    : 3.12.13
+  flwr      : 1.31.0
+  matlab    : OK (engine importable)
+======================================================
+  MACHINE     : Hydra
+  DATASET     : alarm
+  NUM_CLIENTS : 5
+  EXP_RANGE   : <no usado, modo suelto>
+  INPUT_CSV   : <no usado, modo suelto>
+
+>>> Ray sizing: host_cpus=8 num_clients=5 num_parallel=5 client_cpus=1 actor_pool≈8 (=> up to 5 MATLAB engines/seats in parallel)
+>>> CMD: /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/bin/python -c from flwr.cli.app import app; app() run . local-simulation --stream --federation-config num-supernodes=5 --federation-config client-resources-num-cpus=1 --federation-config init-args-num-cpus=8 --federation-config init-args-num-gpus=0 --run-config dataset="alarm" num-clients=5 output-dir="/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower"
+Starting local SuperLink on 127.0.0.1:24561...

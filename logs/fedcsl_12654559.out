@@ -1,0 +1,187 @@
+======================================================
+  Job ID    : 12654559
+  Node      : node608
+  CPUs/task : 8
+  /dev/shm  : 189G total, 189G free
+  sched_aff : 8 cpus visibles a Python
+  FLWR_HOME : /tmp/flwr_12654559
+  FLWR port : 127.0.0.1:24559 (SuperLink local unico de este job)
+  Project   : /data/brussel/118/vsc11801/FedCSL-Flower
+  Start     : Mon Jun 22 20:09:08 CEST 2026
+  Python    : 3.12.13
+  flwr      : 1.31.0
+  matlab    : OK (engine importable)
+======================================================
+  MACHINE     : Hydra
+  DATASET     : child
+  NUM_CLIENTS : 5
+  EXP_RANGE   : <no usado, modo suelto>
+  INPUT_CSV   : <no usado, modo suelto>
+
+>>> Ray sizing: host_cpus=8 num_clients=5 num_parallel=5 client_cpus=1 actor_pool≈8 (=> up to 5 MATLAB engines/seats in parallel)
+>>> CMD: /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/bin/python -c from flwr.cli.app import app; app() run . local-simulation --stream --federation-config num-supernodes=5 --federation-config client-resources-num-cpus=1 --federation-config init-args-num-cpus=8 --federation-config init-args-num-gpus=0 --run-config dataset="child" num-clients=5 output-dir="/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower"
+Starting local SuperLink on 127.0.0.1:24559...
+🎊 Successfully started run 9528438230356342056
+[92mINFO [0m:      Starting logstream for run_id `9528438230356342056`
+[92mINFO [0m:      Starting Flower Simulation
+Successfully installed fedcsl-flower to /tmp/flwr_12654559/apps/kamil.fedcsl-flower.2.0.0.30250b69.
+/user/brussel/118/vsc11801/.conda/envs/fedcsl-env/lib/python3.12/site-packages/psy/settings/mirt.py:17: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+  X_WEIGHTS.shape = 21, 1
+INFO:fedcsl.datasets.benchmarks:Using pgmpy for 'child' DAG structure.
+DEBUG:flwr:Initialising: RayBackend
+DEBUG:flwr:Backend config: {'client_resources': {'num_cpus': 1, 'num_gpus': 0.0}, 'init_args': {'num_cpus': 8, 'num_gpus': 0, 'logging_level': 'WARNING', 'log_to_driver': True}, 'actor': {'tensorflow': 0}}
+INFO:fedcsl.datasets.benchmarks:Benchmark 'child' load: 20 nodes, 25 edges, DAG=True
+[FedCSL] dataset=child n_vars=20 clients=5 scheme=unequal alpha=0.01 max_k=3
+[92mINFO [0m:      Starting FedCSLStrategy strategy:
+INFO:flwr:Starting FedCSLStrategy strategy:
+[92mINFO [0m:      	├── Number of rounds: 2
+INFO:flwr:	├── Number of rounds: 2
+[92mINFO [0m:      	├── ArrayRecord (0.00 MB)
+INFO:flwr:	├── ArrayRecord (0.00 MB)
+[92mINFO [0m:      	├── ConfigRecord (train): (empty!)
+INFO:flwr:	├── ConfigRecord (train): (empty!)
+[92mINFO [0m:      	├── ConfigRecord (evaluate): (empty!)
+INFO:flwr:	├── ConfigRecord (evaluate): (empty!)
+FedCSLStrategy — 2 rounds: Neighbor Learning + Orientation
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      [ROUND 1/2]
+INFO:flwr:[ROUND 1/2]
+DEBUG:flwr:Constructed ActorPool with: 8 actors
+[36m(ClientAppActor pid=4036842)[0m /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/lib/python3.12/site-packages/psy/settings/mirt.py:17: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+[36m(ClientAppActor pid=4036842)[0m As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+[36m(ClientAppActor pid=4036842)[0m   X_WEIGHTS.shape = 21, 1
+[36m(ClientAppActor pid=4036851)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'child': DAG structure loaded from disk cache.
+[36m(ClientAppActor pid=4036851)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'child' load: 20 nodes, 25 edges, DAG=True
+[36m(ClientAppActor pid=4036842)[0m [MatlabEnginePool] Arrancando engine0:default (1/1) (matlab_root=(default))...
+[36m(ClientAppActor pid=4036842)[0m [MatlabBridge:engine0:default] Iniciando MATLAB engine (puede tardar ~15s)... matlab_root=(default del PATH)
+[36m(ClientAppActor pid=4036842)[0m [MatlabBridge:engine0:default] Esperando a que MATLAB engine se inicialice...
+[36m(ClientAppActor pid=4036842)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'child': loaded 30000 samples from disk cache (/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/data/benchmarks/child_30000.npy).
+[36m(ClientAppActor pid=4036849)[0m [MatlabBridge:engine0:default] Engine listo. pid=4037619 matlab_root=(default) src_path=/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower
+[36m(ClientAppActor pid=4036849)[0m [MatlabEnginePool] Pool listo con 1 engine(s): engine0=pid:4037619
+[36m(ClientAppActor pid=4036849)[0m   [Client 0] usando MATLAB engine0:default (pid=4037619)
+[36m(ClientAppActor pid=4036849)[0m   [Client 0] R1 starting (3000 samples)... engine=engine0:default
+[36m(ClientAppActor pid=4036849)[0m [MatlabEnginePool] Arrancando engine0:default (1/1) (matlab_root=(default))...[32m [repeated 4x across cluster] (Ray deduplicates logs by default. Set RAY_DEDUP_LOGS=0 to disable log deduplication, or see https://docs.ray.io/en/master/ray-observability/user-guides/configure-logging.html#log-deduplication for more options.)[0m
+[36m(ClientAppActor pid=4036849)[0m [MatlabBridge:engine0:default] Iniciando MATLAB engine (puede tardar ~15s)... matlab_root=(default del PATH)[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m [MatlabBridge:engine0:default] Esperando a que MATLAB engine se inicialice...[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m   [Client 0] R1 done - weight=0.7365 time=1.36s (engine=engine0:default)
+
+[Server R1] Aggregating neighbours from 5 clients...
+  [Server R1] Weights: [0.7365 0.8172 0.8065 0.8272 0.8515]
+  [Server R1] Skeleton: 25 edges
+[92mINFO [0m:      	└──> Aggregated MetricRecord: {'n_edges': 25.0}
+INFO:flwr:	└──> Aggregated MetricRecord: {'n_edges': 25.0}
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      [ROUND 2/2]
+INFO:flwr:[ROUND 2/2]
+[36m(ClientAppActor pid=4036842)[0m   [Client 1] R2 starting... engine=engine0:default
+[36m(ClientAppActor pid=4036851)[0m   [Client 2] R2 done - 24 edges time=0.18s (engine=engine0:default)
+
+  [Server R2] Aggregating orientations...
+  [Server R2] Final DAG: 25 directed edges
+[92mINFO [0m:      	└──> Aggregated MetricRecord: {'dag_edges': 25.0}
+INFO:flwr:	└──> Aggregated MetricRecord: {'dag_edges': 25.0}
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      Strategy execution finished in 83.36s
+INFO:flwr:Strategy execution finished in 83.36s
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      Final results:
+INFO:flwr:Final results:
+[92mINFO [0m:      
+INFO:flwr:
+[92mINFO [0m:      	Global Arrays:
+INFO:flwr:	Global Arrays:
+[92mINFO [0m:      		ArrayRecord (0.002 MB)
+INFO:flwr:		ArrayRecord (0.002 MB)
+[92mINFO [0m:      	
+INFO:flwr:	
+[92mINFO [0m:      	Aggregated ClientApp-side Train Metrics:
+INFO:flwr:	Aggregated ClientApp-side Train Metrics:
+[92mINFO [0m:      	{1: {'n_edges': '2.5000e+01'}, 2: {'dag_edges': '2.5000e+01'}}
+INFO:flwr:	{1: {'n_edges': '2.5000e+01'}, 2: {'dag_edges': '2.5000e+01'}}
+[92mINFO [0m:      	
+INFO:flwr:	
+[92mINFO [0m:      	Aggregated ClientApp-side Evaluate Metrics:
+INFO:flwr:	Aggregated ClientApp-side Evaluate Metrics:
+[92mINFO [0m:      	{}
+INFO:flwr:	{}
+[92mINFO [0m:      	
+INFO:flwr:	
+[92mINFO [0m:      	ServerApp-side Evaluate Metrics:
+INFO:flwr:	ServerApp-side Evaluate Metrics:
+[92mINFO [0m:      	{}
+INFO:flwr:	{}
+[92mINFO [0m:      
+INFO:flwr:
+
+============================================================
+  FedCSL - Final Results (MetricsDAG, same metric as FedDAG)
+============================================================
+  dataset   = child   nodes = 20   clients = 5   scheme = unequal
+  is_dag    = True
+  SHD       = 3
+  TPR       = 0.8800
+  FDR       = 0.1200
+  FPR       = 0.0182
+  F1        = 0.8800
+  G-score   = 0.7600
+  Precision = 0.8800
+  Recall    = 0.8800
+  Time      = 83.36 s
+  [legacy FedCSL metric] SHD=3 F1=1.0000
+  artifacts -> /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/dag_final.npy , /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/test.npy
+============================================================
+
+============================================================
+  FedCSL - Timing (estilo parrilla F1, mas rapido primero)
+============================================================
+  Pos Cliente Engine   R1 (s)   R2 (s)  Total (s)
+    1       2      0     1.34     0.18       1.52
+    2       0      0     1.36     0.27       1.63
+    3       1      0     1.47     0.41       1.88
+    4       3      0     1.66     0.41       2.08
+    5       4      0     1.57     0.54       2.11
+============================================================
+  Round 1 (wall)        = 82.65 s
+  Round 2 (wall)        = 0.70 s
+  Train (strategy.start) = 83.36 s
+  Resultados (metricas+guardado) = 0.06 s
+  TOTAL servidor        = 83.41 s
+============================================================
+  timing -> /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/timing_clients.csv , /vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/timing_summary.json
+DEBUG:flwr:ServerApp finished running.
+DEBUG:flwr:ServerApp finished running.
+DEBUG:flwr:Triggered stop event for Simulation Engine.
+DEBUG:flwr:Terminated 8 actors
+[36m(ClientAppActor pid=4036854)[0m [93mWARNING [0m:   Manually terminating ClientAppActor
+[36m(ClientAppActor pid=4036849)[0m /user/brussel/118/vsc11801/.conda/envs/fedcsl-env/lib/python3.12/site-packages/psy/settings/mirt.py:17: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m As an alternative, you can create a new view using np.reshape (with copy=False if needed).[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m   X_WEIGHTS.shape = 21, 1[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036850)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'child': DAG structure loaded from disk cache.[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036850)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'child' load: 20 nodes, 25 edges, DAG=True[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m INFO:fedcsl.datasets.benchmarks:Benchmark 'child': loaded 30000 samples from disk cache (/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower/data/benchmarks/child_30000.npy).[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036842)[0m WARNING:flwr:Manually terminating ClientAppActor
+[36m(ClientAppActor pid=4036850)[0m [MatlabBridge:engine0:default] Engine listo. pid=4037561 matlab_root=(default) src_path=/vscmnt/brussel_pixiu_data/_data_brussel/118/vsc11801/FedCSL-Flower[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036850)[0m [MatlabEnginePool] Pool listo con 1 engine(s): engine0=pid:4037561[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m   [Client 4] usando MATLAB engine0:default (pid=4037619)[32m [repeated 9x across cluster][0m
+[36m(ClientAppActor pid=4036850)[0m   [Client 2] R1 starting (6000 samples)... engine=engine0:default[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036853)[0m   [Client 4] R1 done - weight=0.8515 time=1.57s (engine=engine0:default)[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m   [Client 4] R2 starting... engine=engine0:default[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m   [Client 4] R2 done - 25 edges time=0.54s (engine=engine0:default)[32m [repeated 4x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m [93mWARNING [0m:   Manually terminating ClientAppActor[32m [repeated 7x across cluster][0m
+[36m(ClientAppActor pid=4036849)[0m WARNING:flwr:Manually terminating ClientAppActor[32m [repeated 4x across cluster][0m
+DEBUG:flwr:Terminated RayBackend
+DEBUG:flwr:Stopping Simulation Engine now.
+DEBUG:flwr:[flwr-simulation] Will push Simulation task output
+
+  [OK] model_id=1 exp_id=1 | dataset=child SHD=3 F1=0.8800 is_dag=True (115.7s)
+
+  Finished : Mon Jun 22 20:11:16 CEST 2026
+  Resultados en results/Hydra/{results.csv,timing_summary.csv}
+  Lap times por cliente en results/Hydra/timing/
