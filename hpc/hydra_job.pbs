@@ -42,18 +42,38 @@ DATASET="${DATASET:-}"
 NUM_CLIENTS="${NUM_CLIENTS:-}"
 EXP_RANGE="${EXP_RANGE:-}"
 INPUT_CSV="${INPUT_CSV:-}"
+# Cuantos engines MATLAB en paralelo (cada uno = 1 asiento de la licencia de
+# red concurrente de Hydra). Vacio = comportamiento original, 1 engine
+# compartido por todos los clientes. Confirma seats disponibles con
+# hpc@vub.be / `module help MATLAB` antes de subir esto.
+NUM_ENGINES="${NUM_ENGINES:-}"
 
 echo "  MACHINE     : $MACHINE"
 echo "  DATASET     : ${DATASET:-<no usado, modo --batch>}"
 echo "  NUM_CLIENTS : ${NUM_CLIENTS:-<no usado, modo --batch>}"
 echo "  EXP_RANGE   : ${EXP_RANGE:-<no usado, modo suelto>}"
 echo "  INPUT_CSV   : ${INPUT_CSV:-<no usado, modo suelto>}"
+echo "  NUM_ENGINES : ${NUM_ENGINES:-<no usado, 1 engine compartido>}"
 echo ""
+
+MATLAB_ROOTS_ARG=()
+if [ -n "$NUM_ENGINES" ]; then
+    if [ -z "${MATLAB_ROOT:-}" ]; then
+        echo "[ERROR] NUM_ENGINES pedido pero \$MATLAB_ROOT no esta seteado "
+        echo "        (revisa que hydra_env.pbs haya cargado el modulo MATLAB)."
+        exit 1
+    fi
+    _ROOTS="$MATLAB_ROOT"
+    for _i in $(seq 2 "$NUM_ENGINES"); do _ROOTS="$_ROOTS,$MATLAB_ROOT"; done
+    MATLAB_ROOTS_ARG=(--matlab-roots "$_ROOTS")
+    echo "  matlab-roots: $_ROOTS"
+fi
 
 if [ -n "$DATASET" ]; then
     # Modo suelto, como FedDAG: --dataset/--num-clients directos.
     ARGS=(--machine "$MACHINE" --dataset "$DATASET")
     [ -n "$NUM_CLIENTS" ] && ARGS+=(--num-clients "$NUM_CLIENTS")
+    ARGS+=("${MATLAB_ROOTS_ARG[@]}")
     python scripts/run_experiments.py "${ARGS[@]}"
 else
     # Modo batch: EXP_RANGE sobre un experiments.csv.

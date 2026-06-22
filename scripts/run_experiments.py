@@ -396,7 +396,7 @@ def _cfg_from_args(args) -> dict:
     cfg = {}
     for ck in ("dataset", "num-nodes", "num-clients", "num-samples", "partition-scheme",
                "sem-type", "n-bins", "data-seed", "graph-seed", "alpha", "max-k",
-               "num-server-rounds"):
+               "num-server-rounds", "matlab-roots"):
         v = getattr(args, ck.replace("-", "_"), None)
         if v is not None:
             cfg[ck] = v
@@ -472,6 +472,9 @@ def main():
     p.add_argument("--alpha", type=float)
     p.add_argument("--max-k", type=int)
     p.add_argument("--num-server-rounds", type=int)
+    p.add_argument("--matlab-roots", help="comma-separated MATLAB install roots, one per engine "
+                                           "(repeat the same path N times on Hydra's shared network "
+                                           "license to get N parallel engines)")
     p.add_argument("--visualize", action="store_true")
     args = p.parse_args()
 
