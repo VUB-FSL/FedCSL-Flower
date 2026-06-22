@@ -305,10 +305,28 @@ def run_once(cfg: dict, verbose: bool = True) -> tuple[int, str, float]:
 
     # MATLAB engine is process-local and expensive to boot. Running one
     # ClientApp actor at a time avoids multiple concurrent engine startups.
-    host_cpus = max(1, os.cpu_count() or 1)
+    #
+    # IMPORTANT (Hydra/SLURM): os.cpu_count() reports the PHYSICAL cpu count
+    # of the whole node, not the cgroup-restricted slice SLURM actually gave
+    # this job (e.g. --cpus-per-task=8 on a 64-core shared node). Ray's
+    # RayBackend autodetects "all system resources" by default (see
+    # https://flower.ai/docs/framework/how-to-run-simulations.html), so if we
+    # let it see/request far more CPUs than the cgroup allows, the raylet can
+    # fail to start ("node timed out during startup ... GCS overloaded").
+    # os.sched_getaffinity(0) respects the cgroup CPU mask SLURM sets, so use
+    # that when available (Linux only; falls back to cpu_count on Windows).
+    try:
+        host_cpus = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        host_cpus = os.cpu_count() or 1
+    host_cpus = max(1, host_cpus)
     fed_cfg = [
         f"num-supernodes={num_clients}",
         f"client-resources-num-cpus={host_cpus}",
+        # Pin Ray's own ray.init() resource view to the same cgroup-restricted
+        # count instead of letting it autodetect the whole shared node.
+        f"init-args-num-cpus={host_cpus}",
+        "init-args-num-gpus=0",
     ]
 
     cmd = _flwr_cmd_prefix() + ["run", ".", "local-simulation", "--stream"]
