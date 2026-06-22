@@ -245,10 +245,22 @@ class CsvManager:
 
 # ── launching flwr run ───────────────────────────────────────────────────────
 def _kill_stale_flower() -> None:
+    """Kill leftover Flower daemons so a new run starts a FRESH local runtime.
+
+    Crucial on shared HPC nodes: Flower's 'local-simulation' reuses an already
+    running SuperLink/SuperExec, so a daemon left behind by a previous job (under
+    a different conda env) gets reused and loads the ClientApp in the wrong env
+    -> 'ModuleNotFoundError: matlab'. (See hpc/hydra_env.pbs, job 12653642.)
+    """
     if sys.platform == "win32":
         for name in ("flower-superlink.exe", "flwr-simulation.exe", "raylet.exe"):
             subprocess.run(["taskkill", "/F", "/IM", name, "/T"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        pattern = ("flower-superlink|flower-superexec|flower-supernode|"
+                   "flower-simulation|flwr-simulation|flwr-serverapp|flwr-clientapp")
+        subprocess.run(["pkill", "-9", "-u", os.environ.get("USER", ""), "-f", pattern],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def _flwr_cmd_prefix() -> list[str]:

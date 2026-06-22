@@ -60,6 +60,24 @@ export FLWR_HOME="/tmp/flwr_${SLURM_JOB_ID}"
 export HOME="/tmp/home_${SLURM_JOB_ID}"
 mkdir -p "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
 
+# ── Matar daemons Flower STALE en este nodo (raiz del fallo del job 12653642) ──
+# Flower 'local-simulation' REUTILIZA un SuperLink/SuperExec local ya corriendo.
+# Si un job previo en este nodo termino sin matar el suyo (paso con job 12637140:
+# dejo un daemon vivo bajo fedag-env), el nuevo `flwr run` se engancha a EL y
+# carga el ClientApp en el env equivocado -> "ModuleNotFoundError: No module
+# named 'matlab'" -> LoadClientAppError -> la simulacion aborta en la ronda 1.
+# Por eso matamos cualquier proceso Flower del usuario ANTES de arrancar (y de
+# nuevo al salir, mas abajo) para garantizar un runtime fresco en fedcsl-env.
+# NOTA: 'flwr run local-simulation' no puede compartir nodo con otro job suyo
+# (mismo socket local), asi que no lances dos jobs FedCSL en el mismo nodo.
+_fedcsl_kill_flower() {
+    pkill -9 -u "$USER" -f \
+        'flower-superlink|flower-superexec|flower-supernode|flower-simulation|flwr-simulation|flwr-serverapp|flwr-clientapp' \
+        2>/dev/null || true
+}
+_fedcsl_kill_flower
+sleep 1   # dar tiempo a que liberen el socket local antes de `flwr run`
+
 # Flower >= 1.26 ya no trae "local-simulation" como conexion incorporada: vive
 # en $FLWR_HOME/config.toml, normalmente creado una sola vez en ~/.flwr la
 # primera vez que se usa el CLI. Como aqui $FLWR_HOME es nuevo en cada job,
@@ -82,7 +100,9 @@ EOF
 # de asientos ("seats") concurrentes de la licencia de red.
 
 # ── Limpieza garantizada (tambien si el job falla o se cancela) ──────────────
-_fedcsl_cleanup() { rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"; }
+# Mata los daemons Flower de ESTE job para no dejar uno colgado que secuestre al
+# siguiente job del nodo (que es exactamente lo que causo el fallo de 12653642).
+_fedcsl_cleanup() { _fedcsl_kill_flower; rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"; }
 trap _fedcsl_cleanup EXIT
 
 # ── Banner de diagnostico ─────────────────────────────────────────────────────
