@@ -72,35 +72,12 @@ mkdir -p "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
 # del rango efimero 32768+ que usa el serverappio :0, y != 39093 de FedDAG).
 export FLWR_LOCAL_CONTROL_API_PORT="$(( 20000 + SLURM_JOB_ID % 10000 ))"
 
-# ── Matar daemons Flower STALE en este nodo (raiz del fallo del job 12653642) ──
-# Flower 'local-simulation' REUTILIZA un SuperLink/SuperExec local ya corriendo.
-# Si un job previo en este nodo termino sin matar el suyo (paso con job 12637140:
-# dejo un daemon vivo bajo fedag-env), el nuevo `flwr run` se engancha a EL y
-# carga el ClientApp en el env equivocado -> "ModuleNotFoundError: No module
-# named 'matlab'" -> LoadClientAppError -> la simulacion aborta en la ronda 1.
-#
-# IMPORTANTE: matamos SOLO daemons "stale", NUNCA los de otros jobs Flower del
-# usuario que sigan activos (p.ej. otra estrategia corriendo en paralelo). Un
-# daemon se considera stale si su SLURM_JOB_ID ya no aparece en `squeue` (job
-# terminado) o es el de ESTE job (util en el trap de salida). pgrep solo ve
-# procesos de ESTE nodo, asi que jobs en otros nodos nunca se tocan.
-_fedcsl_kill_flower() {
-    local active pid jid
-    active=" $(squeue -h -u "$USER" -o '%i' 2>/dev/null | tr '\n' ' ') "
-    for pid in $(pgrep -u "$USER" -f \
-        'flower-superlink|flower-superexec|flower-supernode|flower-simulation|flwr-simulation|flwr-serverapp|flwr-clientapp' \
-        2>/dev/null); do
-        jid=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^SLURM_JOB_ID=//p')
-        # Respetar daemons de OTRO job del usuario que siga activo en la cola.
-        if [ -n "$jid" ] && [ "$jid" != "${SLURM_JOB_ID:-}" ] && [[ "$active" == *" $jid "* ]]; then
-            continue
-        fi
-        kill -9 "$pid" 2>/dev/null && \
-            echo "[cleanup] daemon Flower stale pid=$pid (SLURM_JOB_ID=${jid:-?}) eliminado"
-    done
-}
-_fedcsl_kill_flower
-sleep 1   # dar tiempo a que liberen el socket local antes de `flwr run`
+# NOTA: ya NO matamos daemons Flower aqui. El aislamiento real lo da el puerto
+# unico de arriba (FLWR_LOCAL_CONTROL_API_PORT): cada FedCSL arranca su propio
+# SuperLink y nunca reusa el de otro job. Ademas SLURM mata los procesos del job
+# (cgroup) al terminar, asi que no quedan huerfanos. La version vieja leia
+# /proc/<pid>/environ, que en Hydra suele ser ilegible (hidepid/ptrace_scope) y
+# con `set -e` abortaba el job entero (fallo del job 12654391).
 
 # Flower >= 1.26 ya no trae "local-simulation" como conexion incorporada: vive
 # en $FLWR_HOME/config.toml, normalmente creado una sola vez en ~/.flwr la
@@ -124,9 +101,7 @@ EOF
 # de asientos ("seats") concurrentes de la licencia de red.
 
 # ── Limpieza garantizada (tambien si el job falla o se cancela) ──────────────
-# Mata los daemons Flower de ESTE job para no dejar uno colgado que secuestre al
-# siguiente job del nodo (que es exactamente lo que causo el fallo de 12653642).
-_fedcsl_cleanup() { _fedcsl_kill_flower; rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"; }
+_fedcsl_cleanup() { rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"; }
 trap _fedcsl_cleanup EXIT
 
 # ── Banner de diagnostico ─────────────────────────────────────────────────────
