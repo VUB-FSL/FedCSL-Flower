@@ -2,3 +2,5 @@ exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bin
 1,child,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
 2,sachs,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
 3,alarm,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
+4,pigs,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
+5,link,10,5,1000,unequal,linear,4,2022,42,0.01,3,2

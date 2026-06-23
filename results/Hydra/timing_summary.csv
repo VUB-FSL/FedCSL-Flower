@@ -1,3 +1,4 @@
 model_id,exp_id,timestamp,dataset,machine,num_clients,round1_wall_s,round2_wall_s,train_elapsed_s,results_time_s,total_server_s,outer_elapsed_s
 1,1,2026-06-22T20:11:15,child,Hydra,5,82.6538,0.7031,83.3584,0.0557,83.4141,115.68
 2,2,2026-06-22T20:13:44,sachs,Hydra,5,67.4081,0.5027,67.9123,0.0576,67.9699,107.44
+3,5,2026-06-22T21:27:53,link,Hydra,5,575.7647,2.3662,578.1328,0.9692,579.102,613.32
