@@ -101,7 +101,14 @@ EOF
 # de asientos ("seats") concurrentes de la licencia de red.
 
 # ── Limpieza garantizada (tambien si el job falla o se cancela) ──────────────
-_fedcsl_cleanup() { rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"; }
+# Antes de borrar $FLWR_HOME, preservamos el log del SuperLink local en logs/
+# para poder depurar fallos de arranque (p.ej. el job 12654561 murio en
+# "Starting local SuperLink..." sin dejar rastro porque el trap borraba todo).
+_fedcsl_cleanup() {
+    cp -f "$FLWR_HOME/local-superlink/superlink.log" \
+        "${PROJECT_DIR:-.}/logs/superlink_${SLURM_JOB_ID}.log" 2>/dev/null || true
+    rm -rf "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
+}
 trap _fedcsl_cleanup EXIT
 
 # ── Banner de diagnostico ─────────────────────────────────────────────────────
