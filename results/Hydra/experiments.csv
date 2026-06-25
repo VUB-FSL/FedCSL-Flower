@@ -4,3 +4,6 @@ exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bin
 3,alarm,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
 4,pigs,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
 5,link,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
+6,alarm,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
+7,pigs,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
+8,link,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
