@@ -42,7 +42,7 @@ from fedcsl.metrics import compute_h
 EXPERIMENTS_COLUMNS = [
     "exp_id", "dataset", "num_nodes", "num_clients", "num_samples",
     "partition_scheme", "sem_type", "n_bins", "data_seed", "graph_seed",
-    "alpha", "max_k", "num_rounds",
+    "alpha", "max_k", "num_rounds", "data_dir",
 ]
 RESULTS_COLUMNS = [
     "model_id", "exp_id", "timestamp",
@@ -66,6 +66,9 @@ _KEYMAP = {
     "sem-type": "sem_type", "n-bins": "n_bins", "data-seed": "data_seed",
     "graph-seed": "graph_seed", "alpha": "alpha", "max-k": "max_k",
     "num-server-rounds": "num_rounds",
+    # data-dir: para que el modo --batch (CSV) propague el escenario pre-generado,
+    # igual que ya lo hace el flag --data-dir en corrida suelta (Bechmarking Suite).
+    "data-dir": "data_dir",
 }
 
 
@@ -276,7 +279,14 @@ def _run_config_str(cfg: dict) -> str:
     for k, v in cfg.items():
         if v is None or v == "":
             continue
-        parts.append(f'{k}="{v}"' if isinstance(v, str) else f"{k}={v}")
+        if isinstance(v, str):
+            # flwr parsea esto como TOML: hay que escapar backslashes y comillas,
+            # o un path Windows (C:\Users\...) rompe el parser ('\U' es un escape
+            # Unicode inválido). Tras el parseo TOML vuelve al path nativo.
+            esc = v.replace("\\", "\\\\").replace('"', '\\"')
+            parts.append(f'{k}="{esc}"')
+        else:
+            parts.append(f"{k}={v}")
     return " ".join(parts)
 
 
@@ -453,7 +463,7 @@ def _cfg_from_args(args) -> dict:
     cfg = {}
     for ck in ("dataset", "num-nodes", "num-clients", "num-samples", "partition-scheme",
                "sem-type", "n-bins", "data-seed", "graph-seed", "alpha", "max-k",
-               "num-server-rounds", "matlab-roots"):
+               "num-server-rounds", "matlab-roots", "data-dir"):
         v = getattr(args, ck.replace("-", "_"), None)
         if v is not None:
             cfg[ck] = v
@@ -529,6 +539,9 @@ def main():
     p.add_argument("--alpha", type=float)
     p.add_argument("--max-k", type=int)
     p.add_argument("--num-server-rounds", type=int)
+    p.add_argument("--data-dir", help="carpeta con client_<id>.npy pre-generados "
+                                      "(Bechmarking Sweet). partition.py los carga y "
+                                      "discretiza en vez de regenerar datos.")
     p.add_argument("--matlab-roots", help="comma-separated MATLAB install roots for a "
                                            "per-process engine pool (Windows multi-account "
                                            "only). On Hydra leave empty: parallelism comes "

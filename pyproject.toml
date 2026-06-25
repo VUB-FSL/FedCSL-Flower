@@ -59,6 +59,12 @@ partition-scheme = "unequal"  # "unequal" = split_dataset.m (paper Eq. 11) | "eq
 n-bins             = 2
 discretize-strategy = "quantile"   # quantile | uniform | kmeans
 
+# ── Datos centralizados (Bechmarking Sweet) ─────────────────────────────────
+# Si se pasa por --run-config, partition.py carga client_<id>.npy desde esta
+# carpeta y aplica su discretización encima (mismos arrays crudos que FedDAG).
+# Vacío = comportamiento original. Ver Bechmarking-Suite.
+data-dir   = ""
+
 # ── Output / bookkeeping ────────────────────────────────────────────────────
 output-dir = "."            # overridden by run_experiments.py with an absolute path
 machine    = "PC"           # sub-folder under results/ and models/

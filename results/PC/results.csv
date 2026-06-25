@@ -1,0 +1,2 @@
+model_id,exp_id,timestamp,dataset,num_nodes,num_clients,num_samples,partition_scheme,alpha,max_k,data_seed,is_dag,shd,tpr,fdr,fpr,f1,gscore,precision,recall,tp,fp,fn,n_edges_skeleton,elapsed_s
+1,4,2026-06-25T14:47:14,simulation,10,5,1000,unequal,0.01,3,2022,True,20,0.0909,0.9333,0.4118,0.0769,0.0,0.0667,0.0909,1,14,10,16,237.26

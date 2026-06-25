@@ -30,6 +30,20 @@ BENCHMARK_SPECS: dict[str, tuple[int, int]] = {
     "pigs": (441, 592),   # 441 nodes, 592 arcs, 5618 parameters.
     "link": (724, 1125),  # 724 nodes, 1125 arcs, 14211 parameters.
 }
+# Any other bnlearn/bnrepository network name (asia, insurance, hailfinder,
+# win95pts, pathfinder, andes, munin, ...) also works via is_benchmark_name()
+# below — it just won't have a shape to validate against BENCHMARK_SPECS.
+
+
+def is_benchmark_name(name: str) -> bool:
+    """True for any dataset name that should be treated as a real/bnlearn
+    benchmark rather than the synthetic 'simulation' generator. Kept broad on
+    purpose so the user can point at any bnlearn/bnrepository network without
+    adding it to BENCHMARK_SPECS first — unknown names are simply attempted via
+    _load_dag_from_bnlearn's bnlearn/pgmpy fallbacks, which raise a clear error
+    if the network truly doesn't exist.
+    """
+    return str(name).strip().lower() not in ("", "simulation")
 
 # Memory caches to avoid redundant computations within the same process. These are populated on demand.
 _dag_cache: dict[str, np.ndarray] = {}
@@ -142,12 +156,12 @@ def validate_benchmark(name: str, B: np.ndarray) -> dict:
 
 # Computes evaluation metrics comparing the estimated DAG (B_est) to the true DAG (B_true).
 def get_benchmark_dag(name: str) -> np.ndarray:
-    
+
     key = name.lower()
-    if key not in BENCHMARK_SPECS:
+    if not is_benchmark_name(key):
         raise ValueError(
-            f"Unknown Benchmark '{name}'. "
-            f"Options: {list(BENCHMARK_SPECS.keys())}"
+            f"'{name}' is reserved for the synthetic simulation generator, "
+            f"not a benchmark name."
         )
 
     if key not in _dag_cache:
@@ -165,11 +179,11 @@ def get_benchmark_dag(name: str) -> np.ndarray:
 # Otherwise, return an empty list. 
 # This is used to ensure consistent ordering of variables when loading data.
 def get_benchmark_node_names(name: str) -> list[str]:
-    
+
     key = name.lower()
-    if key not in BENCHMARK_SPECS:
+    if not is_benchmark_name(key):
         return []
-    
+
     if key not in _node_names_cache:
         get_benchmark_dag(key)
     return list(_node_names_cache.get(key, []))
@@ -182,10 +196,11 @@ class _BenchmarkInfo:
         self._loaded: dict[str, dict] = {}
 
     def __contains__(self, key):
-        return key in self._specs
+        return is_benchmark_name(key)
 
     def __getitem__(self, key):
-        if key not in self._specs:
+        key = str(key).lower()
+        if not is_benchmark_name(key):
             raise KeyError(key)
         if key not in self._loaded:
             B = get_benchmark_dag(key)

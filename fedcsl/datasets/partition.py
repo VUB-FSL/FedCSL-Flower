@@ -16,6 +16,7 @@ engine is applied by the caller (``client_app`` via ``matlab_bridge``).
 """
 
 import logging
+import os
 
 import numpy as np
 
@@ -91,6 +92,33 @@ def discretize(X: np.ndarray, n_bins: int = 4, strategy: str = "quantile") -> np
     return out
 
 
+def _load_from_data_dir(data_dir: str, partition_id: int, dataset: str, n_bins: int, disc_strategy: str) -> np.ndarray:
+    """Load the same pre-generated client array FedDAG would consume (see
+    bench/datasets/generate.py) and apply FedCSL's own post-processing on top
+    — discretise for simulation data, round to int codes for benchmarks —
+    instead of also regenerating the underlying continuous data from scratch.
+    Guarantees both algorithms see byte-identical raw data before each one's
+    own native representation (continuous vs discrete) is applied.
+    """
+    path = os.path.join(data_dir, f"client_{partition_id}.npy")
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"data-dir='{data_dir}' set but '{path}' is missing. "
+            f"Generate it first with bench/datasets/generate.py."
+        )
+    X = np.load(path).astype(np.float32)
+    if is_benchmark_name_safe(dataset):
+        return np.rint(X).astype(np.int64)
+    return discretize(X, n_bins=n_bins, strategy=disc_strategy)
+
+
+def is_benchmark_name_safe(dataset: str) -> bool:
+    try:
+        return dataset in BENCHMARKS
+    except Exception:
+        return False
+
+
 def load_partition(
     partition_id: int,
     num_partitions: int,
@@ -108,6 +136,12 @@ def load_partition(
     final discretisation step.
     """
     dataset = str(run_config.get("dataset", "child")).lower()
+
+    data_dir = run_config.get("data-dir")
+    if data_dir:
+        n_bins = int(run_config.get("n-bins", 4))
+        disc_strategy = str(run_config.get("discretize-strategy", "quantile"))
+        return _load_from_data_dir(str(data_dir), partition_id, dataset, n_bins, disc_strategy)
     num_samples = int(run_config.get("num-samples", 1000))
     data_seed = int(run_config.get("data-seed", 2022))
     scheme = str(run_config.get("partition-scheme", "unequal"))
