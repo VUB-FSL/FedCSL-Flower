@@ -32,7 +32,11 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem-per-cpu=6G
+# Memoria: NO se fija como directiva aqui. La Bechmarking Suite la pasa por linea
+# de comandos en cada sbatch (--mem-per-cpu en modo normal, o --mem=0 con nodo
+# exclusivo). Tener un "#SBATCH --mem-per-cpu" fijo aqui hace que sbatch aborte
+# con "--mem, --mem-per-cpu ... are mutually exclusive" cuando el lanzador usa
+# --mem=0. Para uso MANUAL del .pbs, anade --mem-per-cpu=6G al sbatch.
 #SBATCH --partition=zen4
 #SBATCH --mail-type=BEGIN,END,FAIL
 #SBATCH --mail-user=kami.obregon.4689@gmail.com

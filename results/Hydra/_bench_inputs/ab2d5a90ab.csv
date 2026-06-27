@@ -1,0 +1,11 @@
+exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bins,data_seed,graph_seed,alpha,max_k,num_rounds,data_dir
+1387382043,link,,5,1000,unequal,,,2022,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2022_d086fca5
+1824101551,link,,5,1000,unequal,,,2023,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2023_578b120c
+794674938,link,,5,1000,unequal,,,2024,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2024_a0cd3f92
+1361026720,link,,5,1000,unequal,,,2025,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2025_3ffad6dc
+899098804,link,,5,1000,unequal,,,2026,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2026_2eb42564
+58682274,link,,5,1000,unequal,,,2027,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2027_f8db3650
+1209580504,link,,5,1000,unequal,,,2028,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2028_9a074841
+1885360835,link,,5,1000,unequal,,,2029,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2029_5279c7b8
+1508069550,link,,5,1000,unequal,,,2030,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2030_09c90f56
+1928730570,link,,5,1000,unequal,,,2031,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/link_d_n1000_m5_seed2031_82319558

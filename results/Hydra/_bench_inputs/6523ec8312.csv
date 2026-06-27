@@ -1,0 +1,11 @@
+exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bins,data_seed,graph_seed,alpha,max_k,num_rounds,data_dir
+1085659206,alarm,,5,1000,unequal,,,2022,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2022_fc68969e
+1503372139,alarm,,5,1000,unequal,,,2023,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2023_43b6fb81
+745632243,alarm,,5,1000,unequal,,,2024,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2024_ff1910d5
+1473311785,alarm,,5,1000,unequal,,,2025,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2025_eec39b1a
+793798812,alarm,,5,1000,unequal,,,2026,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2026_f52f2de6
+969523146,alarm,,5,1000,unequal,,,2027,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2027_8a60f83e
+1079755751,alarm,,5,1000,unequal,,,2028,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2028_df7c3be4
+165661677,alarm,,5,1000,unequal,,,2029,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2029_2508f6e4
+39565328,alarm,,5,1000,unequal,,,2030,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2030_85501452
+1236663271,alarm,,5,1000,unequal,,,2031,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/alarm_d_n1000_m5_seed2031_cda9b1ab

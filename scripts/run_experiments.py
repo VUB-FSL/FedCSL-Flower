@@ -375,6 +375,10 @@ def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -
         # Pin Ray's ray.init() resource view to the cgroup-restricted count.
         f"init-args-num-cpus={host_cpus}",
         "init-args-num-gpus=0",
+        # (El dashboard de Ray ya viene desactivado de fábrica por Flower:
+        #  RayBackend hace ray_init_args.setdefault("include_dashboard", False).
+        #  No se puede pasar include-dashboard por --federation-config: Flower
+        #  rechaza campos no reconocidos -> "Unknown simulation config field".)
     ]
 
     cmd = _flwr_cmd_prefix() + ["run", ".", "local-simulation", "--stream"]
