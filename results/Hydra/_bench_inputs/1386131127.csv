@@ -1,0 +1,2 @@
+exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bins,data_seed,graph_seed,alpha,max_k,num_rounds,data_dir
+1386131127,simulation,10,5,1000,unequal,linear,2,2026,42,0.01,3,,$VSC_DATA/bench-data/simulation_d10_n1000_m5_seed2026_31db089d

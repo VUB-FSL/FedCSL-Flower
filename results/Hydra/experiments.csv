@@ -1,9 +1,2 @@
-exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bins,data_seed,graph_seed,alpha,max_k,num_rounds
-1,child,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
-2,sachs,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
-3,alarm,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
-4,pigs,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
-5,link,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
-6,alarm,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
-7,pigs,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
-8,link,10,5,1000,unequal,linear,4,2022,42,0.01,3,2
+exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bins,data_seed,graph_seed,alpha,max_k,num_rounds,data_dir
+1355029633,sachs,,5,1000,unequal,,,2022,42,0.01,3,,/data/brussel/118/vsc11801/bench-data/sachs_d_n1000_m5_seed2022_78bf3762
