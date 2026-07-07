@@ -15,6 +15,15 @@ The HITON-PC / BDeu / hill-climbing kernels run in **MATLAB** via the MATLAB
 Engine API for Python (`fedcsl/matlab_bridge.py`); the federation and all
 aggregation run in **Python/Flower**.
 
+> **Which paper?** This port implements the original **FedCSL** (Guo, Yu, Liu,
+> Li. *FedCSL: A Scalable and Accurate Approach to Federated Causal Structure
+> Learning.* AAAI-24, pp. 12235–12243 —
+> [reference code](https://github.com/Xianjie-Guo/FedCSL)). It is **not**
+> FedCSL-HD (NNICE-2025), the later divide-and-conquer/clustering method for
+> high-dimensional data that merely uses FedCSL as a baseline. For exactly where
+> this implementation follows or departs from the AAAI-24 algorithm, see
+> [Paper vs Flower port](#paper-aaai-24-vs-this-flower-port).
+
 > **v2.0** integrates the **same benchmark/simulation data pipeline, partition
 > and metrics as [FedDAG-Flower](../FedDAG-Flower)** so the two methods can be
 > compared on the same footing (see [Honest comparison](#honest-comparison-with-feddag)).
@@ -189,6 +198,87 @@ for k in range(5):
 > trains on the *discretised* version of the same samples (it cannot consume
 > continuous data). On the discrete benchmarks (`sachs`/`child`/`alarm`) both
 > see exactly the same data.
+
+---
+
+## Benchmarking-Suite integration (`bench_entrypoint.py`)
+
+The sibling **Bechmarking-Suite** orchestrator can run FedCSL against other
+federated causal-discovery algorithms on identical data. It never touches
+FedCSL's internals — it talks to **one contract** exposed by
+[`bench_entrypoint.py`](bench_entrypoint.py) at the repo root:
+
+```bash
+# Bechmarking-Suite invokes exactly this (you normally don't run it by hand):
+python bench_entrypoint.py run \
+    --exp-json <spec.json> --data-dir <pre-generated scenario> --output-dir <per-run dir>
+# → writes <output-dir>/bench_result.json  {status, shd, tpr, fdr, fpr, f1, is_dag, runtime_s, extra:{...}}
+
+python bench_entrypoint.py resources --exp-json <spec.json> [--data-dir <dir>]
+# → prints {"cpus_per_task", "mem_per_cpu", "time_limit"} — FedCSL's own SLURM estimate
+```
+
+What this wrapper does (all FedCSL-specific logic lives here, not in the
+orchestrator):
+
+- Translates the generic `spec.json` into FedCSL's run-config and reuses the
+  **real** `scripts/run_experiments.py` internals (the Ray/MATLAB engine-pool
+  sizing, `_run_config_str`, `compute_metrics_from_npy`, `MetricsDAG`) — so the
+  numbers are identical to a manual FedCSL run.
+- Writes the metrics into a **per-run `output-dir`** (not the shared repo root),
+  so several concurrent runs on the same repo copy don't clobber each other's
+  `dag_final.npy` — this is what makes the Hydra job pool safe.
+- Declares FedCSL's own SLURM resources from the number of concurrent MATLAB
+  seats (`max-parallel-clients`), so each algorithm asks for what it actually
+  needs instead of a one-size-fits-all guess.
+
+There's also [`hpc/env_setup.sh`](hpc/env_setup.sh) — sourced by the
+orchestrator's single `generic_job.pbs` on Hydra to load the FedCSL env + MATLAB
+module and isolate each job's Flower SuperLink port (the fix for the
+cross-job `No module named 'matlab'` collision). Adding FedCSL to the benchmark
+is a **single entry** in the orchestrator's `configs/algorithms.yaml`; see
+Bechmarking-Suite's `docs/adding_a_new_algorithm.md`.
+
+---
+
+## Paper (AAAI-24) vs this Flower port
+
+This repo is a faithful **re-implementation** of FedCSL (AAAI-24), not a literal
+copy: the CSL math (HITON-PC + G² CI test, BDeu, hill-climbing) lives in the
+original MATLAB kernels under `com_func/`, while the federation, the weighted
+aggregation (Steps 1-3/1-4, Eq. 7–10), and all bookkeeping are rewritten in
+Python on top of Flower 1.29. A few choices below deliberately deviate from the
+paper for engineering or comparison reasons — they are listed so results can be
+read without surprises.
+
+### What is faithful to the paper
+
+| Paper element | Where in this port |
+|---|---|
+| 2-round structure: neighbour learning → orientation | `server_app.py` `FedCSLStrategy` (exactly `num-server-rounds = 2`) |
+| HITON-PC neighbours via G² CI test | `com_func/HITONPC_G2_plus.m` ← `matlab_bridge.hiton_pc` |
+| Client weight from CI-test p-values (Eq. 1–2) | `com_func/calculate_weight.m` (p-values linearly mapped to `[0,1]`, mean) |
+| Weighted neighbour vote (Steps 1-3 / 1-4) + TGS | `task.aggregate_neighbors` / `task.build_tgs` |
+| Asymmetric-edge correction (Eq. 7–8) | `task.correct_asymmetric_edges` |
+| Weighted orientation aggregation (Eq. 9–10) | `task.aggregate_orientations` |
+| Local hill-climbing with BDeu over `tril(S*)` | `com_func/fedcsl_orient_local.m` ← `matlab_bridge.hill_climb` |
+| **Uneven sample split (Eq. 11)** — the paper's core scenario | `partition_sizes(..., "unequal")` (= `com_func/split_dataset.m`) |
+
+### Where the port deviates
+
+| # | Paper | This Flower port | Why |
+|---|---|---|---|
+| 1 | Boundary tie-breaks defined on `>` | `correct_asymmetric_edges` keeps an edge when `score >= 0`; `aggregate_orientations` resolves a tie `A*(i,j) == A*(j,i) ≠ 0` as `Xi → Xj` (paper Eq. 10 keeps `Xi ← Xj` and Eq. 8 keeps only when `score > 0`). | Pre-existing `>=` vs `>` discrepancy; rarely triggered, but it can flip a single edge on exact ties. |
+| 2 | Aggregation does not add an explicit global-acyclicity repair step. | A post-aggregation **cycle-breaking** pass (`_force_dag_by_cycle_breaking`) removes the weakest (lowest weighted-support) directed edge in each remaining cycle so the output is guaranteed acyclic (`is_dag = True`). | The honest comparison reports `MetricsDAG` over a strict DAG; without this a residual cycle could leak through. |
+| 3 | Discrete benchmark datasets only. | Same discrete benchmarks **plus** an optional `simulation` path that **discretises** the continuous SEM output per-variable (`n-bins`, quantile) before HITON-PC. | Lets FedCSL run on the *same* generator FedDAG uses; FedCSL cannot consume continuous data (documented caveat above). |
+| 4 | Evaluation: skeleton-based SHD + F1 (Guo et al. convention). | Reports **`MetricsDAG`** (SHD/TPR/FDR/FPR/F1/G-score, identical code to FedDAG); the original skeleton SHD/F1 is kept only as a *legacy* printout. | Single, shared metric so FedCSL and FedDAG numbers are directly comparable. |
+| 5 | Benchmarks Child(20), Insurance(27), Alarm(37), Pigs(441), Gene(801). | Only `sachs`(11) / `child`(20) / `alarm`(37) ship here. | Limited to the datasets shared with the FedDAG harness; high-dimensional ones are out of scope for this port. |
+| 6 | `n` is the fixed **total** sample size (paper uses `n = 5000`). | `num-samples` is the **per-client average**; total = `num-samples × num-clients`. | Config framing that keeps equal-vs-unequal runs at the same overall data budget. |
+| 7 | Algorithm described framework-agnostically; one CSL engine. | Realised as a Flower `ServerApp`/`ClientApp`, with a **MATLAB engine pool** (`MatlabEnginePool`, round-robin per client) so multiple licences/installs run clients in parallel. | Pure infrastructure; does not change the math, only wall-clock time. |
+
+> The deviations are intentionally small and local. Items **1–2** are the only
+> ones that can change the *output graph* (and only on edge ties / residual
+> cycles); **3–7** are about scope, evaluation, and plumbing.
 
 ---
 
