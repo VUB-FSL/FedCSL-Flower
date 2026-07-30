@@ -1,22 +1,22 @@
 """
 matlab_bridge.py
 ----------------
-Wrappers Python para las 3 funciones MATLAB que ejecutan los clientes en FedCSL:
-  1. hiton_pc()          -> Step 1-1: vecinos causales de una variable
-  2. calculate_weight()  -> Step 1-2: peso del cliente basado en p-values
-  3. hill_climb()        -> Step 3:   orientación local con BDeu + hill-climbing
+Python wrappers for the 3 MATLAB functions the FedCSL clients execute:
+  1. hiton_pc()          -> Step 1-1: causal neighbours of a variable
+  2. calculate_weight()  -> Step 1-2: client weight derived from p-values
+  3. hill_climb()        -> Step 3:   local orientation with BDeu + hill-climbing
 
-NOTAS:
-- Cada instancia de MatlabBridge envuelve UN engine MATLAB y tiene su propio
-  threading.Lock (MATLAB engine no es thread-safe dentro de una misma
-  instancia, pero dos instancias distintas no se bloquean entre sí).
-- Si solo hay una cuenta/licencia MATLAB disponible, se usa una única
-  instancia compartida por todos los clientes simulados (comportamiento
-  original): las llamadas quedan en cola sobre ese único engine.
-- Si hay varias cuentas/licencias MATLAB (varias instalaciones, cada una
-  activada con una cuenta distinta), se puede usar MatlabEnginePool más
-  abajo para arrancar un engine por cuenta y repartir los clientes entre
-  ellos, permitiendo ejecución en paralelo en vez de secuencial.
+NOTES:
+- Each MatlabBridge instance wraps ONE MATLAB engine and owns its own
+  threading.Lock (a MATLAB engine is not thread-safe within a single
+  instance, but two distinct instances do not block each other).
+- With a single MATLAB account/licence available, one shared instance is used
+  by all simulated clients (the original behaviour): calls queue up on that
+  single engine.
+- With several MATLAB accounts/licences (several installations, each activated
+  with a different account), MatlabEnginePool below can start one engine per
+  account and spread the clients across them, allowing parallel instead of
+  sequential execution.
 """
 
 import os
@@ -28,72 +28,72 @@ import matlab.engine
 
 class MatlabBridge:
     """
-    Gestiona una sesión MATLAB engine compartida y expone las funciones
-    MATLAB de FedCSL como métodos Python con tipos numpy.
+    Manages a shared MATLAB engine session and exposes FedCSL's MATLAB
+    functions as Python methods with numpy types.
     """
 
     def __init__(self, matlab_src_path: str, matlab_root: str | None = None, label: str | None = None):
         """
-        Parámetros
+        Parameters
         ----------
         matlab_src_path : str
-            Ruta absoluta a la carpeta matlab_src/ del proyecto.
-            Ejemplo: r"C:\\Users\\kamil\\...\\FedCSL-Flower\\matlab_src"
+            Absolute path to the project's matlab_src/ folder.
+            Example: r"C:\\Users\\kamil\\...\\FedCSL-Flower\\matlab_src"
         matlab_root : str | None
-            Ruta a la carpeta raíz de UNA instalación de MATLAB concreta
-            (la que esté activada con una cuenta/licencia específica), p.ej.
-            r"C:\\Program Files\\MATLAB\\R2018a_cuenta2". Si se indica, esa
-            instalación se usa para arrancar este engine en particular
-            (prepende su carpeta bin/ al PATH solo durante el arranque).
-            Si es None, se usa la instalación que ya esté en el PATH del
-            sistema (comportamiento original, una sola cuenta/licencia).
+            Path to the root folder of ONE specific MATLAB installation (the
+            one activated with a given account/licence), e.g.
+            r"C:\\Program Files\\MATLAB\\R2018a_account2". When given, that
+            installation is used to start this particular engine (its bin/
+            folder is prepended to PATH only during start-up).
+            When None, the installation already on the system PATH is used
+            (original behaviour, a single account/licence).
         label : str | None
-            Nombre legible para identificar este engine en los logs (p.ej.
-            "cuenta2"). Si es None, se deriva del nombre de carpeta de
-            ``matlab_root``, o "default" si no se indicó matlab_root.
+            Human-readable name identifying this engine in the logs (e.g.
+            "account2"). When None, it is derived from ``matlab_root``'s
+            folder name, or "default" if no matlab_root was given.
         """
         self.label = label or (os.path.basename(matlab_root.rstrip("\\/")) if matlab_root else "default")
 
         print(
-            f"[MatlabBridge:{self.label}] Iniciando MATLAB engine (puede tardar ~15s)... "
-            f"matlab_root={matlab_root or '(default del PATH)'}"
+            f"[MatlabBridge:{self.label}] Starting MATLAB engine (may take ~15s)... "
+            f"matlab_root={matlab_root or '(default from PATH)'}"
         )
 
         if matlab_root:
             bin_dir = os.path.join(matlab_root, "bin")
             if not os.path.isdir(bin_dir):
                 raise FileNotFoundError(
-                    f"[MatlabBridge] No se encontró 'bin' dentro de matlab_root={matlab_root!r}"
+                    f"[MatlabBridge] No 'bin' folder found inside matlab_root={matlab_root!r}"
                 )
-            # Se prepende SOLO durante el arranque de este engine: el
-            # subproceso de MATLAB hereda el PATH vigente en ese instante,
-            # así que esto selecciona la instalación (y por tanto la cuenta/
-            # licencia) correcta sin afectar a otros engines ya arrancados
-            # o que se arranquen después con otro matlab_root.
+            # Prepended ONLY while this engine starts: the MATLAB subprocess
+            # inherits the PATH in effect at that instant, so this selects the
+            # right installation (and therefore the right account/licence)
+            # without affecting engines already running or engines started
+            # later with a different matlab_root.
             old_path = os.environ.get("PATH", "")
             os.environ["PATH"] = bin_dir + os.pathsep + old_path
             try:
                 future_eng = matlab.engine.start_matlab(background=True)
-                print(f"[MatlabBridge:{self.label}] Esperando a que MATLAB engine se inicialice...")
+                print(f"[MatlabBridge:{self.label}] Waiting for the MATLAB engine to initialise...")
                 self._eng = future_eng.result()
             finally:
                 os.environ["PATH"] = old_path
         else:
             future_eng = matlab.engine.start_matlab(background=True)
-            print(f"[MatlabBridge:{self.label}] Esperando a que MATLAB engine se inicialice...")
+            print(f"[MatlabBridge:{self.label}] Waiting for the MATLAB engine to initialise...")
             self._eng = future_eng.result()
 
         self._lock = threading.Lock()
 
-        # agregar todas las subcarpetas al path de MATLAB
+        # add every sub-folder to MATLAB's path
         self._eng.addpath(self._eng.genpath(matlab_src_path), nargout=0)
 
-        # PID real del proceso MATLAB (sirve para confirmar que cada engine
-        # del pool es un proceso del sistema operativo distinto).
+        # Real PID of the MATLAB process (confirms that each engine in the
+        # pool is a distinct operating-system process).
         self.pid = int(self._eng.feature("getpid"))
 
         print(
-            f"[MatlabBridge:{self.label}] Engine listo. pid={self.pid} "
+            f"[MatlabBridge:{self.label}] Engine ready. pid={self.pid} "
             f"matlab_root={matlab_root or '(default)'} src_path={matlab_src_path}"
         )
 
@@ -108,27 +108,27 @@ class MatlabBridge:
         max_k: int = 3,
     ) -> tuple[np.ndarray, np.ndarray]:
         """
-        Aprende los vecinos causales de una variable usando HITON-PC + G2-test.
+        Learn the causal neighbours of a variable using HITON-PC + G2-test.
 
-        Parámetros
+        Parameters
         ----------
-        dataset    : array (n_samples, n_vars), valores discretos empezando en 1
-        target_idx : índice de la variable objetivo (0-based en Python)
-        alpha      : nivel de significancia para los CI tests
-        max_k      : máximo tamaño del conditioning set
+        dataset    : array (n_samples, n_vars), discrete values starting at 1
+        target_idx : index of the target variable (0-based in Python)
+        alpha      : significance level for the CI tests
+        max_k      : max conditioning-set size
 
-        Retorna
+        Returns
         -------
-        pc     : array 1D de índices (0-based) de vecinos causales encontrados
-        pvals  : array 1D de p-values marginales para esta variable
-                 (solo los pares (target, j) con j > target, igual que FedCSL.m)
+        pc     : 1D array of (0-based) indices of the causal neighbours found
+        pvals  : 1D array of marginal p-values for this variable
+                 (only the pairs (target, j) with j > target, same as FedCSL.m)
         """
         n_vars = dataset.shape[1]
 
-        # MATLAB indexa desde 1
+        # MATLAB indexes from 1
         target_matlab = float(target_idx + 1)
 
-        # ns = valores máximos por columna (número de estados de cada variable)
+        # ns = max value per column (number of states of each variable)
         ns = dataset.max(axis=0).astype(float).tolist()
 
         with self._lock:
@@ -145,7 +145,7 @@ class MatlabBridge:
                 nargout=5,
             )
 
-        # convertir a numpy (0-based)
+        # convert to numpy (0-based)
         pc = np.array(pc_ml, dtype=float).flatten().astype(int) - 1
         pvals = np.array(pvals_ml, dtype=float).flatten()
 
@@ -160,18 +160,18 @@ class MatlabBridge:
         alpha: float = 0.01,
     ) -> float:
         """
-        Calcula el peso del cliente a partir de sus p-values marginales.
-        Implementa la Eq. (1) y (2) del paper.
+        Compute the client weight from its marginal p-values.
+        Implements Eq. (1) and (2) of the paper.
 
-        Parámetros
+        Parameters
         ----------
-        p_values : array 1D con todos los p-values marginales del cliente
-                   (concatenación de pvals de hiton_pc para i < j)
-        alpha    : nivel de significancia
+        p_values : 1D array with all of the client's marginal p-values
+                   (concatenation of hiton_pc's pvals for i < j)
+        alpha    : significance level
 
-        Retorna
+        Returns
         -------
-        w : float, peso del cliente
+        w : float, the client weight
         """
         with self._lock:
             pv_ml = matlab.double(p_values.tolist())
@@ -188,19 +188,19 @@ class MatlabBridge:
         skeleton: np.ndarray,
     ) -> np.ndarray:
         """
-        Orienta el skeleton con hill-climbing + BDeu score (Step 3).
-        Usa el wrapper fedcsl_orient_local.m
+        Orient the skeleton with hill-climbing + BDeu score (Step 3).
+        Uses the fedcsl_orient_local.m wrapper.
 
-        Parámetros
+        Parameters
         ----------
-        dataset  : array (n_samples, n_vars), datos locales del cliente
-        skeleton : array (n_vars, n_vars) binario, skeleton global S*
+        dataset  : array (n_samples, n_vars), the client's local data
+        skeleton : binary array (n_vars, n_vars), global skeleton S*
 
-        Retorna
+        Returns
         -------
-        A : array (n_vars, n_vars) binario, DAG local orientado
+        A : binary array (n_vars, n_vars), locally oriented DAG
         """
-        # cpm = candidate parent matrix = tril(skeleton), como en FedCSL.m línea 76
+        # cpm = candidate parent matrix = tril(skeleton), as in FedCSL.m line 76
         cpm = np.tril(skeleton).astype(float)
 
         with self._lock:
@@ -212,33 +212,33 @@ class MatlabBridge:
         return np.array(A_ml, dtype=float)
 
     # ------------------------------------------------------------------
-    # Utilidad
+    # Utility
     # ------------------------------------------------------------------
     def quit(self):
-        """Cierra la sesión MATLAB. Llamar al final del programa."""
+        """Close the MATLAB session. Call at the end of the program."""
         self._eng.quit()
-        print("[MatlabBridge] Engine cerrado.")
+        print("[MatlabBridge] Engine closed.")
 
 
 class MatlabEnginePool:
     """
-    Pool de N engines MATLAB, uno por cuenta/licencia disponible.
+    Pool of N MATLAB engines, one per available account/licence.
 
-    Permite repartir los clientes simulados de Flower entre varios engines
-    en vez de forzarlos todos por un único engine compartido. Como cada
-    MatlabBridge tiene su propio threading.Lock (atributo de instancia), dos
-    clientes asignados a engines distintos del pool pueden ejecutar sus
-    llamadas MATLAB en PARALELO; solo se serializan entre sí los clientes
-    que terminan compartiendo el mismo engine (cuando hay más clientes que
-    cuentas/licencias).
+    Spreads Flower's simulated clients across several engines instead of
+    funnelling them all through a single shared one. Because each
+    MatlabBridge owns its own threading.Lock (an instance attribute), two
+    clients assigned to different engines in the pool can run their MATLAB
+    calls in PARALLEL; only clients that end up sharing the same engine are
+    serialised against each other (when there are more clients than
+    accounts/licences).
 
-    Ejemplo con 3 cuentas:
+    Example with 3 accounts:
         pool = MatlabEnginePool(
             PROJECT_ROOT,
             matlab_roots=[
-                r"C:\\Program Files\\MATLAB\\R2018a_cuenta1",
-                r"C:\\Program Files\\MATLAB\\R2018a_cuenta2",
-                r"C:\\Program Files\\MATLAB\\R2018a_cuenta3",
+                r"C:\\Program Files\\MATLAB\\R2018a_account1",
+                r"C:\\Program Files\\MATLAB\\R2018a_account2",
+                r"C:\\Program Files\\MATLAB\\R2018a_account3",
             ],
         )
         bridge = pool.get(client_idx)   # round-robin: client_idx % 3
@@ -250,21 +250,21 @@ class MatlabEnginePool:
         for i, root in enumerate(roots):
             acc_label = os.path.basename(root.rstrip("\\/")) if root else "default"
             label = f"engine{i}:{acc_label}"
-            print(f"[MatlabEnginePool] Arrancando {label} ({i + 1}/{len(roots)}) (matlab_root={root or '(default)'})...")
+            print(f"[MatlabEnginePool] Starting {label} ({i + 1}/{len(roots)}) (matlab_root={root or '(default)'})...")
             bridge = MatlabBridge(matlab_src_path, matlab_root=root, label=label)
-            bridge.engine_idx = i  # índice de engine dentro del pool (round-robin), para logs/timing
+            bridge.engine_idx = i  # engine index within the pool (round-robin), for logs/timing
             self._bridges.append(bridge)
-        resumen = ", ".join(f"engine{i}=pid:{b.pid}" for i, b in enumerate(self._bridges))
-        print(f"[MatlabEnginePool] Pool listo con {len(self._bridges)} engine(s): {resumen}")
+        summary = ", ".join(f"engine{i}=pid:{b.pid}" for i, b in enumerate(self._bridges))
+        print(f"[MatlabEnginePool] Pool ready with {len(self._bridges)} engine(s): {summary}")
 
     def __len__(self) -> int:
         return len(self._bridges)
 
     def get(self, client_idx: int) -> MatlabBridge:
-        """Devuelve el engine asignado a ``client_idx`` por round-robin."""
+        """Return the engine assigned to ``client_idx`` by round-robin."""
         return self._bridges[client_idx % len(self._bridges)]
 
     def quit(self):
-        """Cierra todas las sesiones MATLAB del pool."""
+        """Close every MATLAB session in the pool."""
         for bridge in self._bridges:
             bridge.quit()

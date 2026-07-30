@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Punto de entrada de FedCSL para Bechmarking-Suite (contrato genérico).
+"""FedCSL entry point for Bechmarking-Suite (generic contract).
 
-Bechmarking-Suite no conoce ningún detalle de FedCSL: sólo invoca este script
-con un contrato fijo y lee el ``bench_result.json`` que deja. TODO lo específico
-de FedCSL (el ``flwr run local-simulation``, el dimensionamiento del pool de
-motores MATLAB, cómo se calculan las métricas, cómo estimar recursos SLURM) vive
-AQUÍ, no en el orquestador.
+Bechmarking-Suite knows no FedCSL detail whatsoever: it just invokes this
+script with a fixed contract and reads the ``bench_result.json`` it leaves
+behind. EVERYTHING FedCSL-specific (the ``flwr run local-simulation``, the
+MATLAB engine-pool sizing, how the metrics are computed, how SLURM resources
+are estimated) lives HERE, not in the orchestrator.
 
     python bench_entrypoint.py run --exp-json <spec.json> --data-dir <dir> --output-dir <dir>
-        -> corre UNA configuración y escribe <output-dir>/bench_result.json
+        -> runs ONE configuration and writes <output-dir>/bench_result.json
 
     python bench_entrypoint.py resources --exp-json <spec.json> [--data-dir <dir>]
-        -> imprime {"cpus_per_task", "mem_per_cpu", "time_limit"} (JSON, una línea)
+        -> prints {"cpus_per_task", "mem_per_cpu", "time_limit"} (JSON, one line)
 
-Reutiliza la lógica REAL de ``scripts/run_experiments.py`` (el dimensionamiento
-de Ray, ``_run_config_str``, ``compute_metrics_from_npy``, ``MetricsDAG``) para
-que las métricas sean idénticas a las de una corrida manual de FedCSL. La única
-diferencia con ``run_once`` es que aquí el ``output-dir`` es la carpeta ÚNICA por
-corrida que pasa bench, no la raíz del repo: así varias corridas concurrentes
-(p.ej. en Hydra) no se pisan los ``dag_final.npy`` entre sí.
+It reuses the REAL logic of ``scripts/run_experiments.py`` (the Ray sizing,
+``_run_config_str``, ``compute_metrics_from_npy``, ``MetricsDAG``) so the
+metrics are identical to a manual FedCSL run. The only difference from
+``run_once`` is that here ``output-dir`` is the per-run UNIQUE folder that
+bench passes in, not the repo root: that way several concurrent runs (e.g. on
+Hydra) don't clobber each other's ``dag_final.npy``.
 """
 
 from __future__ import annotations
@@ -33,19 +33,19 @@ import time
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-# scripts/ no es un paquete: se hace importable por ruta, igual que run_experiments.py.
+# scripts/ is not a package: made importable by path, same as run_experiments.py.
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
 import run_experiments as RE  # noqa: E402
 
 
-# ── traducción spec.json -> config de FedCSL (claves con guion) ─────────────
+# ── spec.json -> FedCSL config translation (hyphen keys) ────────────────────
 def _spec_to_config(spec: dict, data_dir: str) -> tuple[dict, int | None, str | None]:
-    """Devuelve (cfg run-config, max_parallel, matlab_roots).
+    """Return (run-config cfg, max_parallel, matlab_roots).
 
-    ``max-parallel-clients`` y ``matlab-roots`` NO son claves de run-config: son
-    parámetros de invocación (nº de motores MATLAB concurrentes / instalaciones),
-    así que se devuelven aparte.
+    ``max-parallel-clients`` and ``matlab-roots`` are NOT run-config keys: they
+    are invocation parameters (number of concurrent MATLAB engines /
+    installations), so they are returned separately.
     """
     extra = spec.get("extra") or {}
     cfg = {
@@ -85,17 +85,17 @@ def _write_result(output_dir: str, data: dict) -> None:
 
 
 def _run_flwr_isolated(cfg: dict, output_dir: str, max_parallel: int | None) -> tuple[int, float]:
-    """Réplica de ``run_experiments.run_once`` pero con ``output-dir`` = la
-    carpeta única de ESTA corrida (no la raíz del repo), para aislamiento
-    concurrente. Reutiliza los helpers de FedCSL para que el comando y el
-    dimensionamiento de Ray/MATLAB sean idénticos a una corrida manual."""
+    """Replica of ``run_experiments.run_once`` but with ``output-dir`` = THIS
+    run's unique folder (not the repo root), for concurrent isolation. Reuses
+    FedCSL's helpers so the command and the Ray/MATLAB sizing are identical to
+    a manual run."""
     _RE = RE
     num_clients = int(cfg.get("num-clients", 5))
     run_cfg = dict(cfg)
     run_cfg["output-dir"] = output_dir.replace("\\", "/")
 
-    # Dimensionamiento Ray/MATLAB — IDÉNTICO a run_once (un cliente concurrente =
-    # un actor Ray = un proceso = un motor MATLAB = un asiento de licencia).
+    # Ray/MATLAB sizing — IDENTICAL to run_once (one concurrent client =
+    # one Ray actor = one process = one MATLAB engine = one licence seat).
     try:
         host_cpus = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
@@ -154,14 +154,14 @@ def _run_flwr_isolated(cfg: dict, output_dir: str, max_parallel: int | None) -> 
 def cmd_run(args: argparse.Namespace) -> int:
     spec = json.loads(Path(args.exp_json).read_text(encoding="utf-8"))
 
-    # FedCSL no tiene estrategias; un spec con strategy != None no es para él.
+    # FedCSL has no strategies; a spec with strategy != None is not meant for it.
     if spec.get("strategy") is not None:
-        msg = f"FedCSL no usa estrategias (spec.strategy={spec['strategy']!r})"
+        msg = f"FedCSL does not use strategies (spec.strategy={spec['strategy']!r})"
         print(f"[bench] SKIP: {msg}")
         _write_result(args.output_dir, {"status": "skipped", "error": msg})
         return 0
 
-    # MATLAB disponible? (mismo chequeo que run_once).
+    # Is MATLAB available? (same check as run_once).
     issue = RE._matlab_engine_issue() if hasattr(RE, "_matlab_engine_issue") else None
     if issue:
         print(f"[bench] ERROR: {issue}")
@@ -178,17 +178,17 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     if exit_code == -100:
         _write_result(args.output_dir, {
-            "status": "timeout", "error": "flwr run superó el timeout de 7200s",
+            "status": "timeout", "error": "flwr run exceeded the 7200s timeout",
             "runtime_s": elapsed})
         return 1
 
     metrics = RE.compute_metrics_from_npy(output_dir) or {}
     has_metrics = "shd" in metrics or "f1" in metrics
     if exit_code != 0:
-        status, error = "error", f"flwr run salió con código {exit_code}"
+        status, error = "error", f"flwr run exited with code {exit_code}"
     elif not has_metrics:
-        status, error = "incomplete", ("corrió pero sin métricas "
-                                       "(no produjo dag_final.npy / test.npy)")
+        status, error = "incomplete", ("ran but produced no metrics "
+                                       "(no dag_final.npy / test.npy)")
     else:
         status, error = "OK", None
 
@@ -216,18 +216,19 @@ def cmd_resources(args: argparse.Namespace) -> int:
     extra = spec.get("extra") or {}
     num_clients = int(spec.get("num_clients") or 5)
     num_samples = int(spec.get("num_samples") or 6000)
-    num_rounds = max(1, int(spec.get("num_rounds") or 2))   # FedCSL: 2 rondas por defecto
+    num_rounds = max(1, int(spec.get("num_rounds") or 2))   # FedCSL: 2 rounds by default
 
     num_nodes = _graph_size(args.data_dir, spec.get("num_nodes"))
 
-    # nº de motores/asientos MATLAB concurrentes -- eso decide los cpus (1 motor =
-    # 1 proceso = 1 cpu), no num_clients a secas. Antes vivía en el FedCSLAdapter.
+    # Number of concurrent MATLAB engines/seats -- that's what decides the cpus
+    # (1 engine = 1 process = 1 cpu), not num_clients on its own. This used to
+    # live in the FedCSLAdapter.
     engines = int(extra.get("max-parallel-clients") or num_clients)
     cpus = _clamp(engines, 2, 16)
-    mem_gb = (3 + num_nodes / 12 + num_samples / 1500) * 1.4   # MATLAB pesa en RAM; +40%
+    mem_gb = (3 + num_nodes / 12 + num_samples / 1500) * 1.4   # MATLAB is RAM-heavy; +40%
     parallel_factor = max(1, min(engines, num_clients))
     per_round_min = 0.5 * (1 + num_nodes / 10) * (1 + num_samples / 1500) / parallel_factor
-    minutes = (3 + per_round_min * num_rounds) * 1.5           # +3 = arranque del engine; +50%
+    minutes = (3 + per_round_min * num_rounds) * 1.5           # +3 = engine start-up; +50%
     print(json.dumps({
         "cpus_per_task": int(cpus),
         "mem_per_cpu": f"{int(math.ceil(_clamp(mem_gb, 2, 8)))}G",

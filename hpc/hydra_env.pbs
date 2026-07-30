@@ -1,88 +1,90 @@
 #!/bin/bash
 # =============================================================================
-# FedCSL-Flower — entorno COMUN para todos los jobs de VUB Hydra.
-# NO se envia directamente: los .pbs lo cargan con `source hpc/hydra_env.pbs`.
+# FedCSL-Flower — COMMON environment for every VUB Hydra job.
+# NOT submitted directly: the .pbs files load it with `source hpc/hydra_env.pbs`.
 #
-# Adaptado de FedDAG-Flower/hpc/hydra_env.pbs. Diferencia clave: aqui ademas
-# hay que cargar el modulo de MATLAB (motor de calculo de FedCSL) y exponer
-# el MATLAB Engine API for Python dentro del conda env.
+# Adapted from FedDAG-Flower/hpc/hydra_env.pbs. Key difference: here we also
+# have to load the MATLAB module (FedCSL's compute engine) and expose the
+# MATLAB Engine API for Python inside the conda env.
 # =============================================================================
 
-# ── Locale/encoding (algunos nodos de Hydra no lo traen seteado y Python 3.12
-#    falla al iniciar con "failed to get the Python codec of the filesystem
+# ── Locale/encoding (some Hydra nodes don't have it set and Python 3.12 fails
+#    to start with "failed to get the Python codec of the filesystem
 #    encoding") ───────────────────────────────────────────────────────────────
 export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
-# ── Modulos y entorno conda ───────────────────────────────────────────────────
+# ── Modules and conda environment ─────────────────────────────────────────────
 module purge
 module load SciPy-bundle/2025.06-gfbf-2025a networkx/3.5-gfbf-2025a \
             scikit-learn/1.7.0-gfbf-2025a Miniconda3/23.9.0-0
 
-# MATLAB: cargar el modulo del cluster (licencia gestionada por el servidor
-# central de Hydra, NO por cuenta individual -> no hace falta el truco de
-# "varias instalaciones" que usamos en Windows con cuenta ULB/VUB).
-# Ajusta la version exacta tras correr `module avail MATLAB` en Hydra.
+# MATLAB: load the cluster module (licence managed by Hydra's central server,
+# NOT per individual account -> no need for the "several installations" trick
+# we use on Windows with the ULB/VUB account).
+# Adjust the exact version after running `module avail MATLAB` on Hydra.
 module load MATLAB/2025b-r2 2>/dev/null || module load MATLAB 2>/dev/null \
-    || echo "[WARN] No se pudo cargar un modulo MATLAB - revisa 'module avail MATLAB'"
+    || echo "[WARN] Could not load a MATLAB module - check 'module avail MATLAB'"
 
 source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate fedcsl-env || true
 _FEDCSL_BIN=$(conda env list | awk '/fedcsl-env[^_]/{print $NF}')/bin
 export PATH="${_FEDCSL_BIN}:$PATH"
 
-# conda activate puede pisar el LD_LIBRARY_PATH que puso el modulo MATLAB
-# (algunos activate.d de conda-forge lo resetean). Lo volvemos a inyectar
-# DESPUES de activar el env, calculando MATLAB_ROOT desde el binario `matlab`
-# que ya quedo en PATH por el module load de arriba.
+# conda activate can clobber the LD_LIBRARY_PATH set by the MATLAB module
+# (some conda-forge activate.d scripts reset it). We re-inject it AFTER
+# activating the env, computing MATLAB_ROOT from the `matlab` binary that the
+# module load above already put on PATH.
 if command -v matlab >/dev/null 2>&1; then
     _MATLAB_ROOT="$(dirname "$(dirname "$(readlink -f "$(command -v matlab)")")")"
     export LD_LIBRARY_PATH="$_MATLAB_ROOT/bin/glnxa64:$_MATLAB_ROOT/extern/bin/glnxa64:$_MATLAB_ROOT/sys/os/glnxa64:${LD_LIBRARY_PATH:-}"
-    # Raiz de la instalacion MATLAB del modulo (informativo / por si se quiere
-    # forzar). El paralelismo NO se logra repitiendo este path: bajo Ray cada
-    # cliente corre en su propio proceso con un engine, y se controla cuantos
-    # corren a la vez con NUM_ENGINES -> --max-parallel-clients (ver hydra_job.pbs).
+    # Root of the module's MATLAB installation (informative / in case you want
+    # to force it). Parallelism is NOT achieved by repeating this path: under
+    # Ray each client runs in its own process with one engine, and how many run
+    # at once is controlled by NUM_ENGINES -> --max-parallel-clients (see
+    # hydra_job.pbs).
     export MATLAB_ROOT="$_MATLAB_ROOT"
 fi
 
-# ── Proyecto ──────────────────────────────────────────────────────────────────
+# ── Project ───────────────────────────────────────────────────────────────────
 PROJECT_DIR="${PROJECT_DIR:-$VSC_DATA/FedCSL-Flower}"
 cd "$PROJECT_DIR"
 mkdir -p logs
 
-# ── Ray: ruta corta en /tmp (limite de 107 chars de los Unix sockets) ─────────
+# ── Ray: short path under /tmp (Unix sockets have a 107-char limit) ──────────
 export RAY_TMPDIR="/tmp/r${SLURM_JOB_ID}"
 export RAY_DISABLE_MEMORY_MONITOR=1
 export RAY_NUM_CPUS="${SLURM_CPUS_PER_TASK:-8}"
 
-# ── Flower: SuperLink aislado por job (mismo motivo que en FedDAG) ────────────
+# ── Flower: SuperLink isolated per job (same reason as in FedDAG) ────────────
 export FLWR_HOME="/tmp/flwr_${SLURM_JOB_ID}"
 export HOME="/tmp/home_${SLURM_JOB_ID}"
 mkdir -p "$RAY_TMPDIR" "$FLWR_HOME" "$HOME"
 
-# ── Puerto UNICO del SuperLink local (LA causa raiz del bug fedag-env) ─────────
-# `flwr run ... local-simulation` (address=":local:") sondea un Control API en un
-# puerto FIJO (127.0.0.1:39093 por defecto). Si ya hay un SuperLink escuchando ahi
-# —p.ej. un job FedDAG (fedag-env) que cayo en el MISMO nodo y arranco primero—,
-# Flower NO arranca uno nuevo: se engancha a ese y corre el ClientApp en el env
-# equivocado -> "ModuleNotFoundError: No module named 'matlab'". El puerto es
-# configurable via FLWR_LOCAL_CONTROL_API_PORT, asi que le damos uno UNICO por job
-# (derivado del SLURM_JOB_ID): garantiza que cada FedCSL arranque su PROPIO
-# SuperLink en fedcsl-env y nunca reuse el de otro job. Rango 20000-29999 (debajo
-# del rango efimero 32768+ que usa el serverappio :0, y != 39093 de FedDAG).
+# ── UNIQUE port for the local SuperLink (THE root cause of the fedag-env bug) ─
+# `flwr run ... local-simulation` (address=":local:") probes a Control API on a
+# FIXED port (127.0.0.1:39093 by default). If a SuperLink is already listening
+# there — e.g. a FedDAG job (fedag-env) that landed on the SAME node and started
+# first — Flower does NOT start a new one: it attaches to that one and runs the
+# ClientApp in the wrong env -> "ModuleNotFoundError: No module named 'matlab'".
+# The port is configurable via FLWR_LOCAL_CONTROL_API_PORT, so we give it a
+# UNIQUE one per job (derived from SLURM_JOB_ID): this guarantees each FedCSL
+# starts its OWN SuperLink in fedcsl-env and never reuses another job's. Range
+# 20000-29999 (below the ephemeral 32768+ range that serverappio :0 uses, and
+# != FedDAG's 39093).
 export FLWR_LOCAL_CONTROL_API_PORT="$(( 20000 + SLURM_JOB_ID % 10000 ))"
 
-# NOTA: ya NO matamos daemons Flower aqui. El aislamiento real lo da el puerto
-# unico de arriba (FLWR_LOCAL_CONTROL_API_PORT): cada FedCSL arranca su propio
-# SuperLink y nunca reusa el de otro job. Ademas SLURM mata los procesos del job
-# (cgroup) al terminar, asi que no quedan huerfanos. La version vieja leia
-# /proc/<pid>/environ, que en Hydra suele ser ilegible (hidepid/ptrace_scope) y
-# con `set -e` abortaba el job entero (fallo del job 12654391).
+# NOTE: we no longer kill Flower daemons here. The real isolation comes from the
+# unique port above (FLWR_LOCAL_CONTROL_API_PORT): each FedCSL starts its own
+# SuperLink and never reuses another job's. On top of that SLURM kills the job's
+# processes (cgroup) on exit, so no orphans are left behind. The old version read
+# /proc/<pid>/environ, which on Hydra is usually unreadable (hidepid/ptrace_scope)
+# and with `set -e` aborted the whole job (failure of job 12654391).
 
-# Flower >= 1.26 ya no trae "local-simulation" como conexion incorporada: vive
-# en $FLWR_HOME/config.toml, normalmente creado una sola vez en ~/.flwr la
-# primera vez que se usa el CLI. Como aqui $FLWR_HOME es nuevo en cada job,
-# hay que generarlo nosotros antes de llamar a `flwr run ... local-simulation`.
+# Flower >= 1.26 no longer ships "local-simulation" as a built-in connection: it
+# lives in $FLWR_HOME/config.toml, normally created once in ~/.flwr the first
+# time the CLI is used. Since $FLWR_HOME is fresh in every job here, we have to
+# generate it ourselves before calling `flwr run ... local-simulation`.
 cat > "$FLWR_HOME/config.toml" <<'EOF'
 [superlink]
 default = "local-simulation"
@@ -91,19 +93,19 @@ default = "local-simulation"
 address = ":local:"
 EOF
 
-# ── MATLAB engine: cuantos engines arrancar en paralelo ───────────────────────
-# En Windows usabamos matlab-roots=cuenta1,cuenta2 (2 instalaciones = 2 cuentas).
-# En Hydra hay UNA sola instalacion (la del modulo) detras de un servidor de
-# licencias concurrente -> matlab-roots="" (vacio): cada proceso arranca 1 engine.
-# La paralelizacion REAL viene de cuantos clientes corren a la vez (cada uno en
-# su actor/proceso Ray con su engine), controlado por NUM_ENGINES ->
-# --max-parallel-clients en hydra_job.pbs. NUM_ENGINES no debe exceder el numero
-# de asientos ("seats") concurrentes de la licencia de red.
+# ── MATLAB engine: how many engines to start in parallel ──────────────────────
+# On Windows we used matlab-roots=account1,account2 (2 installations = 2 accounts).
+# On Hydra there is ONE single installation (the module's) behind a concurrent
+# licence server -> matlab-roots="" (empty): each process starts 1 engine.
+# The REAL parallelisation comes from how many clients run at once (each in its
+# own Ray actor/process with its own engine), controlled by NUM_ENGINES ->
+# --max-parallel-clients in hydra_job.pbs. NUM_ENGINES must not exceed the number
+# of concurrent seats of the network licence.
 
-# ── Limpieza garantizada (tambien si el job falla o se cancela) ──────────────
-# Antes de borrar $FLWR_HOME, preservamos el log del SuperLink local en logs/
-# para poder depurar fallos de arranque (p.ej. el job 12654561 murio en
-# "Starting local SuperLink..." sin dejar rastro porque el trap borraba todo).
+# ── Guaranteed cleanup (also when the job fails or is cancelled) ─────────────
+# Before deleting $FLWR_HOME we preserve the local SuperLink log under logs/ so
+# start-up failures can be debugged (e.g. job 12654561 died at "Starting local
+# SuperLink..." leaving no trace, because the trap wiped everything).
 _fedcsl_cleanup() {
     cp -f "$FLWR_HOME/local-superlink/superlink.log" \
         "${PROJECT_DIR:-.}/logs/superlink_${SLURM_JOB_ID}.log" 2>/dev/null || true
@@ -111,15 +113,15 @@ _fedcsl_cleanup() {
 }
 trap _fedcsl_cleanup EXIT
 
-# ── Banner de diagnostico ─────────────────────────────────────────────────────
+# ── Diagnostics banner ────────────────────────────────────────────────────────
 echo "======================================================"
 echo "  Job ID    : $SLURM_JOB_ID"
 echo "  Node      : $SLURMD_NODENAME"
 echo "  CPUs/task : $SLURM_CPUS_PER_TASK"
 echo "  /dev/shm  : $(df -h /dev/shm 2>/dev/null | awk 'NR==2{print $2" total, "$4" free"}')"
-echo "  sched_aff : $(python -c 'import os; print(len(os.sched_getaffinity(0)))' 2>/dev/null) cpus visibles a Python"
+echo "  sched_aff : $(python -c 'import os; print(len(os.sched_getaffinity(0)))' 2>/dev/null) cpus visible to Python"
 echo "  FLWR_HOME : $FLWR_HOME"
-echo "  FLWR port : 127.0.0.1:$FLWR_LOCAL_CONTROL_API_PORT (SuperLink local unico de este job)"
+echo "  FLWR port : 127.0.0.1:$FLWR_LOCAL_CONTROL_API_PORT (this job's unique local SuperLink)"
 echo "  Project   : $PROJECT_DIR"
 echo "  Start     : $(date)"
 python -c "
@@ -130,6 +132,6 @@ try:
     import matlab.engine
     print('  matlab    : OK (engine importable)')
 except Exception as exc:
-    print(f'  matlab    : NO DISPONIBLE -> {exc}')
+    print(f'  matlab    : NOT AVAILABLE -> {exc}')
 "
 echo "======================================================"

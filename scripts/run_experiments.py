@@ -66,8 +66,8 @@ _KEYMAP = {
     "sem-type": "sem_type", "n-bins": "n_bins", "data-seed": "data_seed",
     "graph-seed": "graph_seed", "alpha": "alpha", "max-k": "max_k",
     "num-server-rounds": "num_rounds",
-    # data-dir: para que el modo --batch (CSV) propague el escenario pre-generado,
-    # igual que ya lo hace el flag --data-dir en corrida suelta (Bechmarking Suite).
+    # data-dir: lets --batch mode (CSV) propagate the pre-generated scenario,
+    # just like the --data-dir flag already does for a one-off run (Bechmarking-Suite).
     "data-dir": "data_dir",
 }
 
@@ -280,9 +280,9 @@ def _run_config_str(cfg: dict) -> str:
         if v is None or v == "":
             continue
         if isinstance(v, str):
-            # flwr parsea esto como TOML: hay que escapar backslashes y comillas,
-            # o un path Windows (C:\Users\...) rompe el parser ('\U' es un escape
-            # Unicode inválido). Tras el parseo TOML vuelve al path nativo.
+            # flwr parses this as TOML: backslashes and quotes must be escaped,
+            # or a Windows path (C:\Users\...) breaks the parser ('\U' is an
+            # invalid Unicode escape). After TOML parsing it is the native path again.
             esc = v.replace("\\", "\\\\").replace('"', '\\"')
             parts.append(f'{k}="{esc}"')
         else:
@@ -375,10 +375,10 @@ def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -
         # Pin Ray's ray.init() resource view to the cgroup-restricted count.
         f"init-args-num-cpus={host_cpus}",
         "init-args-num-gpus=0",
-        # (El dashboard de Ray ya viene desactivado de fábrica por Flower:
-        #  RayBackend hace ray_init_args.setdefault("include_dashboard", False).
-        #  No se puede pasar include-dashboard por --federation-config: Flower
-        #  rechaza campos no reconocidos -> "Unknown simulation config field".)
+        # (Ray's dashboard is already off by default via Flower: RayBackend does
+        #  ray_init_args.setdefault("include_dashboard", False). include-dashboard
+        #  cannot be passed through --federation-config: Flower rejects
+        #  unrecognised fields -> "Unknown simulation config field".)
     ]
 
     cmd = _flwr_cmd_prefix() + ["run", ".", "local-simulation", "--stream"]
@@ -543,9 +543,9 @@ def main():
     p.add_argument("--alpha", type=float)
     p.add_argument("--max-k", type=int)
     p.add_argument("--num-server-rounds", type=int)
-    p.add_argument("--data-dir", help="carpeta con client_<id>.npy pre-generados "
-                                      "(Bechmarking Sweet). partition.py los carga y "
-                                      "discretiza en vez de regenerar datos.")
+    p.add_argument("--data-dir", help="folder with pre-generated client_<id>.npy "
+                                      "(Bechmarking-Suite). partition.py loads and "
+                                      "discretises them instead of regenerating the data.")
     p.add_argument("--matlab-roots", help="comma-separated MATLAB install roots for a "
                                            "per-process engine pool (Windows multi-account "
                                            "only). On Hydra leave empty: parallelism comes "

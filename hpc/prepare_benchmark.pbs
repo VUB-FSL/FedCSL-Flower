@@ -1,25 +1,25 @@
 #!/bin/bash
 # =============================================================================
-# FedCSL-Flower — pre-generar caches de benchmarks GRANDES (link, pigs, ...).
+# FedCSL-Flower — pre-generate caches for LARGE benchmarks (link, pigs, ...).
 #
-# Por que: redes como link (724 nodos) o pigs (441) son caras de descargar,
-# parsear y muestrear. Hacerlo dentro de los workers Ray durante el job federado
-# es lento y se pisan entre si. Esto lo hace UNA vez y deja los .npy en
-# data/benchmarks/, asi el job real solo carga de disco.
+# Why: networks such as link (724 nodes) or pigs (441) are expensive to download,
+# parse and sample. Doing that inside the Ray workers during the federated job is
+# slow and they clobber each other. This does it ONCE and leaves the .npy files in
+# data/benchmarks/, so the real job only reads from disk.
 #
-# OJO INTERNET: pgmpy descarga la red la primera vez. Si los nodos de computo de
-# Hydra NO tienen salida a internet, corre la preparacion en el nodo de login o
-# en un `srun --pty` con internet:
+# INTERNET CAVEAT: pgmpy downloads the network the first time. If Hydra's compute
+# nodes have NO internet access, run the preparation on the login node or in an
+# `srun --pty` session with internet:
 #     cd $VSC_DATA/FedCSL-Flower
 #     module load SciPy-bundle/2025.06-gfbf-2025a Miniconda3/23.9.0-0
 #     source "$(conda info --base)/etc/profile.d/conda.sh"; conda activate fedcsl-env
 #     python scripts/prepare_benchmark.py --dataset pigs link
 #
-# Si los nodos de computo SI tienen internet, usa este sbatch:
+# If the compute nodes DO have internet, use this sbatch:
 #     sbatch --export=ALL,DATASETS="pigs link" hpc/prepare_benchmark.pbs
 #
-# IMPORTANTE: NUM_SAMPLES y NUM_CLIENTS deben coincidir con los del job federado
-# (el cache se llama <name>_<num_samples*num_clients>.npy).
+# IMPORTANT: NUM_SAMPLES and NUM_CLIENTS must match those of the federated job
+# (the cache is named <name>_<num_samples*num_clients>.npy).
 # =============================================================================
 
 #SBATCH --job-name=fedcsl_prep
@@ -38,7 +38,7 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
-# No hace falta MATLAB: solo bnlearn/pgmpy/numpy/pandas para construir los caches.
+# MATLAB is not needed: only bnlearn/pgmpy/numpy/pandas to build the caches.
 module purge
 module load SciPy-bundle/2025.06-gfbf-2025a networkx/3.5-gfbf-2025a \
             scikit-learn/1.7.0-gfbf-2025a Miniconda3/23.9.0-0
@@ -54,7 +54,7 @@ NUM_SAMPLES="${NUM_SAMPLES:-6000}"
 NUM_CLIENTS="${NUM_CLIENTS:-5}"
 
 echo "======================================================"
-echo "  Preparando benchmarks : $DATASETS"
+echo "  Preparing benchmarks  : $DATASETS"
 echo "  num-samples           : $NUM_SAMPLES"
 echo "  num-clients           : $NUM_CLIENTS  (=> n_total = $((NUM_SAMPLES * NUM_CLIENTS)))"
 echo "  Node                  : ${SLURMD_NODENAME:-?}"
@@ -66,4 +66,4 @@ python scripts/prepare_benchmark.py --dataset $DATASETS \
 
 echo ""
 echo "  Finished : $(date)"
-echo "  Caches en: $PROJECT_DIR/data/benchmarks/"
+echo "  Caches in: $PROJECT_DIR/data/benchmarks/"

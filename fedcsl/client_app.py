@@ -116,7 +116,7 @@ def train(msg: Message, context: Context) -> Message:
     cfg = resolve_run_config(context.run_config)
     dataset, client_idx, _ = _get_local_data(context, cfg)
     bridge  = get_bridge(client_idx, cfg)
-    print(f"  [Client {client_idx}] usando MATLAB {bridge.label} (pid={bridge.pid})")
+    print(f"  [Client {client_idx}] using MATLAB {bridge.label} (pid={bridge.pid})")
 
     if server_round == 1:
         return _train_round1(msg, bridge, dataset, alpha, max_k, n_vars, client_idx)

@@ -2,32 +2,32 @@
 # =============================================================================
 # FedCSL-Flower — One-time environment setup for VUB Hydra cluster
 #
-# Adaptado de FedDAG-Flower/hpc/setup_hydra.pbs. La diferencia grande es el
-# paso 5: aqui hay que instalar el MATLAB Engine API for Python desde el
-# modulo MATLAB del cluster (no desde pip, igual que en Windows).
+# Adapted from FedDAG-Flower/hpc/setup_hydra.pbs. The big difference is step 5:
+# here the MATLAB Engine API for Python has to be installed from the cluster's
+# MATLAB module (not from pip, same as on Windows).
 #
-# INSTRUCCIONES — corre esto UNA SOLA VEZ:
+# INSTRUCTIONS — run this ONLY ONCE:
 #
-#   1. SSH a Hydra:
-#        ssh <tu_usuario_vsc>@login.hpc.vub.be
+#   1. SSH into Hydra:
+#        ssh <your_vsc_user>@login.hpc.vub.be
 #
-#   2. Copia el proyecto desde tu PC (correr en tu PC):
+#   2. Copy the project from your PC (run on your PC):
 #        rsync -avz --exclude='.git' --exclude='__pycache__' --exclude='models' \
-#              /ruta/local/FedCSL-Flower/ \
-#              <tu_usuario_vsc>@login.hpc.vub.be:$VSC_DATA/FedCSL-Flower/
+#              /local/path/FedCSL-Flower/ \
+#              <your_vsc_user>@login.hpc.vub.be:$VSC_DATA/FedCSL-Flower/
 #
-#   3. En Hydra, abre un nodo interactivo (NO en el login node):
+#   3. On Hydra, open an interactive node (NOT on the login node):
 #        salloc --partition=zen4 --cpus-per-task=4 --mem=8G --time=01:00:00
 #
-#   4. Corre este script:
+#   4. Run this script:
 #        cd $VSC_DATA/FedCSL-Flower
 #        bash hpc/setup_hydra.pbs
 # =============================================================================
 
 set -e
 
-# Algunos nodos de Hydra no traen LANG/LC_ALL seteados, y Python 3.12 falla
-# al iniciar con "failed to get the Python codec of the filesystem encoding".
+# Some Hydra nodes don't have LANG/LC_ALL set, and Python 3.12 then fails to
+# start with "failed to get the Python codec of the filesystem encoding".
 export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
@@ -39,42 +39,42 @@ echo "======================================================"
 
 if [[ "$(hostname)" == *"login"* ]]; then
     echo ""
-    echo "[ERROR] Corre esto en un nodo de computo, no en el login node."
-    echo "        Primero: salloc --partition=zen4 --cpus-per-task=4 --mem=8G --time=01:00:00"
+    echo "[ERROR] Run this on a compute node, not on the login node."
+    echo "        First: salloc --partition=zen4 --cpus-per-task=4 --mem=8G --time=01:00:00"
     exit 1
 fi
 
-# ── Paso 1: Modulos de Hydra ──────────────────────────────────────────────────
+# ── Step 1: Hydra modules ─────────────────────────────────────────────────────
 echo ""
-echo "[1/7] Cargando modulos disponibles en Hydra..."
+echo "[1/7] Loading the modules available on Hydra..."
 module purge
-module load SciPy-bundle/2025.06-gfbf-2025a 2>/dev/null && echo "      SciPy   : cargado desde modulo" || echo "      SciPy   : se instalara via pip"
-module load networkx/3.5-gfbf-2025a         2>/dev/null && echo "      networkx: cargado desde modulo" || echo "      networkx: se instalara via pip"
-module load scikit-learn/1.7.0-gfbf-2025a   2>/dev/null && echo "      sklearn : cargado desde modulo" || echo "      sklearn : se instalara via pip"
+module load SciPy-bundle/2025.06-gfbf-2025a 2>/dev/null && echo "      SciPy   : loaded from module" || echo "      SciPy   : will be installed via pip"
+module load networkx/3.5-gfbf-2025a         2>/dev/null && echo "      networkx: loaded from module" || echo "      networkx: will be installed via pip"
+module load scikit-learn/1.7.0-gfbf-2025a   2>/dev/null && echo "      sklearn : loaded from module" || echo "      sklearn : will be installed via pip"
 
-# ── Paso 2: MATLAB (motor de FedCSL) ──────────────────────────────────────────
+# ── Step 2: MATLAB (FedCSL's engine) ──────────────────────────────────────────
 echo ""
-echo "[2/7] Cargando modulo MATLAB..."
-echo "      Si esto falla, corre 'module avail MATLAB' y ajusta la version abajo"
-echo "      y en hpc/hydra_env.pbs."
+echo "[2/7] Loading the MATLAB module..."
+echo "      If this fails, run 'module avail MATLAB' and adjust the version below"
+echo "      and in hpc/hydra_env.pbs."
 module load MATLAB/2025b-r2 2>/dev/null || module load MATLAB 2>/dev/null || {
-    echo "[ERROR] No se encontro ningun modulo MATLAB. Revisa 'module avail MATLAB'"
-    echo "        y/o contacta a hpc@vub.be para confirmar que el cluster tiene"
-    echo "        asientos de licencia MATLAB disponibles para tu grupo."
+    echo "[ERROR] No MATLAB module found. Check 'module avail MATLAB' and/or"
+    echo "        contact hpc@vub.be to confirm that the cluster has MATLAB"
+    echo "        licence seats available for your group."
     exit 1
 }
 MATLAB_ROOT="$(dirname "$(dirname "$(readlink -f "$(command -v matlab)")")")"
-echo "      MATLAB root detectado: $MATLAB_ROOT"
+echo "      MATLAB root detected: $MATLAB_ROOT"
 
-# ── Paso 3: Miniconda3 ────────────────────────────────────────────────────────
+# ── Step 3: Miniconda3 ────────────────────────────────────────────────────────
 echo ""
-echo "[3/7] Cargando Miniconda3..."
+echo "[3/7] Loading Miniconda3..."
 module load Miniconda3/23.9.0-0
 source "$(conda info --base)/etc/profile.d/conda.sh"
 
-# ── Paso 4: Directorio .conda en $VSC_DATA ───────────────────────────────────
+# ── Step 4: .conda directory under $VSC_DATA ─────────────────────────────────
 echo ""
-echo "[4/7] Configurando directorio .conda en \$VSC_DATA..."
+echo "[4/7] Setting up the .conda directory under \$VSC_DATA..."
 if [ ! -L ~/.conda ]; then
     mkdir -p "$VSC_DATA/.conda"
     if [ -d ~/.conda ]; then
@@ -82,39 +82,39 @@ if [ ! -L ~/.conda ]; then
         rm -rf ~/.conda
     fi
     ln -s "$VSC_DATA/.conda" ~/.conda
-    echo "      .conda movido a \$VSC_DATA — OK."
+    echo "      .conda moved to \$VSC_DATA — OK."
 else
-    echo "      .conda ya apunta a \$VSC_DATA — OK."
+    echo "      .conda already points to \$VSC_DATA — OK."
 fi
 
-# ── Paso 5: Crear/actualizar entorno conda ────────────────────────────────────
+# ── Step 5: Create/update the conda environment ───────────────────────────────
 ENV_NAME="fedcsl-env"
 echo ""
-echo "[5/7] Configurando entorno conda '$ENV_NAME'..."
+echo "[5/7] Setting up the conda environment '$ENV_NAME'..."
 if [ -d "$(conda info --base)/envs/$ENV_NAME" ]; then
-    echo "      Entorno ya existe — actualizando paquetes."
+    echo "      Environment already exists — updating packages."
     conda activate "$ENV_NAME"
 else
-    echo "      Creando entorno con Python 3.12..."
+    echo "      Creating the environment with Python 3.12..."
     conda create -n "$ENV_NAME" python=3.12 -y -q
     conda activate "$ENV_NAME"
 fi
 
-# ── Paso 6: Paquetes Python + MATLAB Engine API ───────────────────────────────
+# ── Step 6: Python packages + MATLAB Engine API ───────────────────────────────
 echo ""
-echo "[6/7] Instalando paquetes Python..."
+echo "[6/7] Installing Python packages..."
 pip install --quiet --no-cache-dir "flwr[simulation]>=1.29.0" bnlearn pandas \
     matplotlib openpyxl numpy scipy networkx scikit-learn
 
-echo "      Instalando MATLAB Engine API for Python desde $MATLAB_ROOT/extern/engines/python ..."
+echo "      Installing MATLAB Engine API for Python from $MATLAB_ROOT/extern/engines/python ..."
 if [ -d "$MATLAB_ROOT/extern/engines/python" ]; then
-    # No basta con copiar extern/engines/python a /tmp: el setup.py del engine
-    # calcula matlabroot subiendo 3 niveles desde su propia ubicacion, y si esos
-    # niveles no apuntan a una instalacion MATLAB real, falla con "installation
-    # of MATLAB is corrupted". Por eso reconstruimos la misma profundidad de
-    # carpetas en /tmp con symlinks hacia la instalacion real (solo la carpeta
-    # final python/ se copia de verdad, porque es la unica que necesita ser
-    # escribible para que pip pueda generar el egg-info/build ahi).
+    # Copying extern/engines/python to /tmp is not enough: the engine's setup.py
+    # computes matlabroot by going 3 levels up from its own location, and if those
+    # levels don't point at a real MATLAB installation it fails with "installation
+    # of MATLAB is corrupted". That's why we rebuild the same folder depth under
+    # /tmp with symlinks into the real installation (only the final python/ folder
+    # is actually copied, because it is the only one that needs to be writable so
+    # pip can generate the egg-info/build there).
     _BUILD_ROOT="$(mktemp -d /tmp/matlab_build.XXXXXX)"
     mkdir -p "$_BUILD_ROOT/extern/engines"
 
@@ -141,13 +141,13 @@ if [ -d "$MATLAB_ROOT/extern/engines/python" ]; then
 
     ( cd "$_BUILD_ROOT/extern/engines/python" && python -m pip install --quiet . )
 
-    # setup.py escribe matlab/engine/_arch.txt con rutas RELATIVAS AL _BUILD_ROOT
-    # (p.ej. /tmp/matlab_build.XXXXXX/extern/engines/python/../../../bin/glnxa64).
-    # Ese directorio es temporal y lo borramos despues -> en el proximo import
-    # matlab.engine busca esas carpetas, no las encuentra, y falla con
-    # "No module named 'matlabengineforpython_abi3'". Lo arreglamos reescribiendo
-    # _arch.txt con las rutas REALES y permanentes dentro de $MATLAB_ROOT (que
-    # nunca se borra), antes de limpiar el build root.
+    # setup.py writes matlab/engine/_arch.txt with paths RELATIVE TO _BUILD_ROOT
+    # (e.g. /tmp/matlab_build.XXXXXX/extern/engines/python/../../../bin/glnxa64).
+    # That directory is temporary and we delete it afterwards -> on the next
+    # import, matlab.engine looks for those folders, doesn't find them, and fails
+    # with "No module named 'matlabengineforpython_abi3'". We fix it by rewriting
+    # _arch.txt with the REAL, permanent paths inside $MATLAB_ROOT (which is never
+    # deleted), before cleaning up the build root.
     _ENGINE_PKG_DIR="$(python -c 'import matlab.engine, os; print(os.path.dirname(matlab.engine.__file__))')"
     _ARCH_FILE="$_ENGINE_PKG_DIR/_arch.txt"
     if [ -f "$_ARCH_FILE" ]; then
@@ -157,44 +157,44 @@ if [ -d "$MATLAB_ROOT/extern/engines/python" ]; then
             "$MATLAB_ROOT/extern/engines/python/dist/matlab/engine/glnxa64" \
             "$MATLAB_ROOT/extern/bin/glnxa64" \
             > "$_ARCH_FILE"
-        echo "      _arch.txt reescrito con rutas reales de MATLAB_ROOT."
+        echo "      _arch.txt rewritten with the real MATLAB_ROOT paths."
     else
-        echo "[WARN] No se encontro $_ARCH_FILE -- 'import matlab.engine' puede fallar."
+        echo "[WARN] $_ARCH_FILE not found -- 'import matlab.engine' may fail."
     fi
 
     rm -rf "$_BUILD_ROOT"
-    echo "      MATLAB Engine API instalado."
+    echo "      MATLAB Engine API installed."
 
-    # matlab/__init__.py importa 'matlabmultidimarrayforpython', pero ese .so
-    # NO viene empaquetado en extern/engines/python -- vive aparte, en
-    # extern/bin/glnxa64, y normalmente solo es visible cuando MATLAB pone esa
-    # carpeta en PYTHONPATH. Lo mas simple y permanente es symlinkearlo dentro
-    # del site-packages del conda env (el sufijo .abi3.so es ABI estable, sirve
-    # para cualquier Python 3.9+ incluido 3.12).
+    # matlab/__init__.py imports 'matlabmultidimarrayforpython', but that .so is
+    # NOT packaged inside extern/engines/python -- it lives separately, in
+    # extern/bin/glnxa64, and is normally only visible when MATLAB puts that
+    # folder on PYTHONPATH. The simplest and most permanent fix is to symlink it
+    # into the conda env's site-packages (the .abi3.so suffix is stable ABI, so it
+    # works for any Python 3.9+, including 3.12).
     _MULTIDIM_SO="$MATLAB_ROOT/extern/bin/glnxa64/matlabmultidimarrayforpython.abi3.so"
     if [ -f "$_MULTIDIM_SO" ]; then
         _SITE_PACKAGES="$(python -c 'import site; print(site.getsitepackages()[0])')"
         ln -sf "$_MULTIDIM_SO" "$_SITE_PACKAGES/matlabmultidimarrayforpython.abi3.so"
-        echo "      matlabmultidimarrayforpython symlinked a site-packages."
+        echo "      matlabmultidimarrayforpython symlinked into site-packages."
     else
-        echo "[WARN] No se encontro $_MULTIDIM_SO -- 'import matlab' puede fallar."
-        echo "       Revisa manualmente: find \$MATLAB_ROOT -iname '*multidim*'"
+        echo "[WARN] $_MULTIDIM_SO not found -- 'import matlab' may fail."
+        echo "       Check manually: find \$MATLAB_ROOT -iname '*multidim*'"
     fi
 else
-    echo "[ERROR] No se encontro $MATLAB_ROOT/extern/engines/python"
-    echo "        Verifica MATLAB_ROOT y reintenta."
+    echo "[ERROR] $MATLAB_ROOT/extern/engines/python not found"
+    echo "        Verify MATLAB_ROOT and try again."
     exit 1
 fi
 
-# ── Paso 7: Instalar fedcsl en modo editable ──────────────────────────────────
+# ── Step 7: Install fedcsl in editable mode ───────────────────────────────────
 echo ""
-echo "[7/7] Instalando paquete fedcsl..."
+echo "[7/7] Installing the fedcsl package..."
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pip install --quiet -e "$SCRIPT_DIR"
 
-# ── Verificacion final ────────────────────────────────────────────────────────
+# ── Final verification ────────────────────────────────────────────────────────
 echo ""
-echo "Verificando instalacion..."
+echo "Verifying the installation..."
 python -c "
 import sys
 print(f'  Python   : {sys.version.split()[0]}')
@@ -206,20 +206,20 @@ import fedcsl;   print('  fedcsl   : OK')
 
 echo ""
 echo "======================================================"
-echo "  Setup completo!"
+echo "  Setup complete!"
 echo ""
-echo "  IMPORTANTE antes del primer run real:"
-echo "    - Confirma cuantos asientos de licencia MATLAB tiene el grupo en Hydra"
-echo "      (hpc@vub.be o 'module help MATLAB'). Eso limita cuantos engines"
-echo "      en paralelo (num-clients) puedes pedir de forma segura."
-echo "    - matlab-roots debe quedar VACIO en este entorno (una sola instalacion"
-echo "      compartida via licencia de red; no se necesitan 2 cuentas como en Windows)."
+echo "  IMPORTANT before the first real run:"
+echo "    - Confirm how many MATLAB licence seats your group has on Hydra"
+echo "      (hpc@vub.be or 'module help MATLAB'). That limits how many engines"
+echo "      in parallel (num-clients) you can safely ask for."
+echo "    - matlab-roots must stay EMPTY in this environment (a single shared"
+echo "      installation via network licence; no 2 accounts as on Windows)."
 echo ""
-echo "  Para enviar un job:"
+echo "  To submit a job:"
 echo "    sbatch hpc/hydra_job.pbs"
-echo "  Con parametros:"
+echo "  With parameters:"
 echo "    sbatch --export=ALL,EXP_RANGE='1-5',INPUT_CSV='results/PC/experiments.csv' hpc/hydra_job.pbs"
 echo ""
-echo "  Ver cola:    squeue -u \$USER"
-echo "  Ver output:  tail -f logs/fedcsl_<JOBID>.out"
+echo "  View the queue:  squeue -u \$USER"
+echo "  View output:     tail -f logs/fedcsl_<JOBID>.out"
 echo "======================================================"

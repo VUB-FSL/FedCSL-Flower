@@ -1,8 +1,8 @@
 """
 test_bridge.py
 --------------
-Verifica que MatlabBridge produce los mismos resultados que el código
-MATLAB original. Correr desde la raíz del proyecto:
+Verifies that MatlabBridge produces the same results as the original MATLAB
+code. Run from the project root:
 
     conda activate fedcsl
     python python/test_bridge.py
@@ -13,14 +13,14 @@ import sys
 
 import numpy as np
 
-# agregar python/ al path para importar matlab_bridge
+# add python/ to the path so matlab_bridge can be imported
 sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
 
 from fedcsl.matlab_bridge import MatlabBridge
 
-# ---- configuración -------------------------------------------------------
+# ---- configuration -------------------------------------------------------
 PROJECT_ROOT = r"C:\Users\kamil\Desktop_new\Stage\Proyectos\FedCSL-Flower"
-MATLAB_SRC   = PROJECT_ROOT  # com_func/, dataset/, FedCSL.m están en la raíz
+MATLAB_SRC   = PROJECT_ROOT  # com_func/, dataset/, FedCSL.m live at the root
 DATA_PATH    = os.path.join(PROJECT_ROOT, "dataset", "Child_5000samples.txt")
 ALPHA  = 0.01
 MAX_K  = 3
@@ -30,16 +30,16 @@ SEED   = 42
 
 
 def load_child_dataset():
-    """Carga Child dataset igual que MATLAB: importdata(...)+1"""
+    """Load the Child dataset the same way MATLAB does: importdata(...)+1"""
     data = np.loadtxt(DATA_PATH, dtype=float)
-    data = data + 1  # MATLAB: importdata(...)+1  (discreto base-1)
+    data = data + 1  # MATLAB: importdata(...)+1  (base-1 discrete)
     return data
 
 
 def split_unequal(data, m):
     """
-    Replica split_dataset.m exactamente.
-    Sin shuffle — corta secuencialmente en bloques de tamaño aritmetico.
+    Exact replica of split_dataset.m.
+    No shuffle — cuts sequentially into blocks of arithmetic size.
     """
     n = data.shape[0]
     n_c1 = n // (2 * m)
@@ -60,80 +60,80 @@ def main():
     print("TEST MatlabBridge")
     print("=" * 60)
 
-    # inicializar bridge
+    # initialise the bridge
     bridge = MatlabBridge(MATLAB_SRC)
 
-    # cargar datos
-    print("\n[1] Cargando dataset Child...")
+    # load data
+    print("\n[1] Loading the Child dataset...")
     data = load_child_dataset()
     print("MATLAB_SRC =", MATLAB_SRC)
     print("DATA_PATH  =", DATA_PATH)
     print(f"    Shape: {data.shape}, min={data.min():.0f}, max={data.max():.0f}")
-    assert data.shape == (5000, 20), "Dataset Child debería ser 5000x20"
-    assert data.min() >= 1, "Valores deberían ser >= 1 (base-1)"
-    print("    ✅ Dataset cargado correctamente")
+    assert data.shape == (5000, 20), "The Child dataset should be 5000x20"
+    assert data.min() >= 1, "Values should be >= 1 (base-1)"
+    print("    ✅ Dataset loaded correctly")
 
     # split
-    datasets = split_unequal(data, N_CLIENTS) # nueva funcion split_unequal que replica exactamente split_dataset.m
+    datasets = split_unequal(data, N_CLIENTS)  # new split_unequal, an exact replica of split_dataset.m
     sizes = [d.shape[0] for d in datasets]
-    print(f"\n[2] Split en {N_CLIENTS} clientes: tamaños = {sizes}")
-    assert sum(sizes) == 5000, "Las muestras deben sumar 5000"
-    print("    ✅ Split correcto")
+    print(f"\n[2] Split across {N_CLIENTS} clients: sizes = {sizes}")
+    assert sum(sizes) == 5000, "The samples must add up to 5000"
+    print("    ✅ Split correct")
 
-    # TEST 1: hiton_pc en cliente 0, variable 0
-    print("\n[3] TEST hiton_pc (cliente 0, variable 0)...")
+    # TEST 1: hiton_pc on client 0, variable 0
+    print("\n[3] TEST hiton_pc (client 0, variable 0)...")
     pc, pvals = bridge.hiton_pc(datasets[0], target_idx=0, alpha=ALPHA, max_k=MAX_K)
-    print(f"    Vecinos causales (0-based): {pc}")
-    print(f"    Num p-values marginales:   {len(pvals)}")
-    print(f"    P-values (primeros 5):     {pvals[:5].round(4)}")
-    # verificaciones básicas de sanidad
-    assert isinstance(pc, np.ndarray), "pc debe ser numpy array"
-    assert isinstance(pvals, np.ndarray), "pvals debe ser numpy array"
-    assert len(pvals) == 19, f"Para 20 variables, debe haber 19 p-values marginales para var 0, got {len(pvals)}"
-    assert all(p >= 0 and p <= 1 for p in pvals if not np.isnan(p)), "p-values deben estar en [0,1]"
+    print(f"    Causal neighbours (0-based): {pc}")
+    print(f"    Num marginal p-values:      {len(pvals)}")
+    print(f"    P-values (first 5):         {pvals[:5].round(4)}")
+    # basic sanity checks
+    assert isinstance(pc, np.ndarray), "pc must be a numpy array"
+    assert isinstance(pvals, np.ndarray), "pvals must be a numpy array"
+    assert len(pvals) == 19, f"For 20 variables there must be 19 marginal p-values for var 0, got {len(pvals)}"
+    assert all(p >= 0 and p <= 1 for p in pvals if not np.isnan(p)), "p-values must be in [0,1]"
     print("    ✅ hiton_pc OK")
 
-    # TEST 2: calculate_weight en cliente 0
-    print("\n[4] TEST calculate_weight (cliente 0)...")
-    # acumular p-values de todas las variables como hace FedCSL.m
+    # TEST 2: calculate_weight on client 0
+    print("\n[4] TEST calculate_weight (client 0)...")
+    # accumulate p-values over all variables, the way FedCSL.m does
     all_pvals = []
     for i in range(data.shape[1]):
         _, pvals_i = bridge.hiton_pc(datasets[0], target_idx=i, alpha=ALPHA, max_k=MAX_K)
-        all_pvals.extend(pvals_i[i:].tolist())  # solo j > i, como línea 32 de FedCSL.m
+        all_pvals.extend(pvals_i[i:].tolist())  # only j > i, as in FedCSL.m line 32
     all_pvals = np.array(all_pvals)
-    print(f"    Total p-values acumulados: {len(all_pvals)}")
+    print(f"    Total p-values accumulated: {len(all_pvals)}")
 
     w = bridge.calculate_weight(all_pvals, alpha=ALPHA)
-    print(f"    Peso cliente 0: {w:.4f}")
-    assert 0 <= w <= 1, f"El peso debe estar en [0,1], got {w}"
+    print(f"    Weight of client 0: {w:.4f}")
+    assert 0 <= w <= 1, f"The weight must be in [0,1], got {w}"
     print("    ✅ calculate_weight OK")
 
-    # TEST 3: hill_climb con skeleton sintético pequeño
-    print("\n[5] TEST hill_climb (cliente 0, skeleton sintético)...")
-    # Usar un skeleton simple para verificar que la función corre sin errores
-    # En el pipeline real el skeleton viene del server después de Step 2
+    # TEST 3: hill_climb with a small synthetic skeleton
+    print("\n[5] TEST hill_climb (client 0, synthetic skeleton)...")
+    # Use a simple skeleton to check that the function runs without errors.
+    # In the real pipeline the skeleton comes from the server after Step 2.
     n_vars = data.shape[1]
-    # skeleton sintético: conectar vars 0-1, 1-2, 2-3 (cadena simple)
+    # synthetic skeleton: connect vars 0-1, 1-2, 2-3 (simple chain)
     skeleton_test = np.zeros((n_vars, n_vars))
     skeleton_test[0, 1] = skeleton_test[1, 0] = 1
     skeleton_test[1, 2] = skeleton_test[2, 1] = 1
     skeleton_test[2, 3] = skeleton_test[3, 2] = 1
 
     A = bridge.hill_climb(datasets[0], skeleton_test)
-    print(f"    Shape de A: {A.shape}")
-    print(f"    Suma de A (num edges orientados): {A.sum():.0f}")
-    assert A.shape == (n_vars, n_vars), "A debe ser (n_vars, n_vars)"
-    assert set(np.unique(A)).issubset({0.0, 1.0}), "A debe ser binaria (0s y 1s)"
+    print(f"    Shape of A: {A.shape}")
+    print(f"    Sum of A (num oriented edges): {A.sum():.0f}")
+    assert A.shape == (n_vars, n_vars), "A must be (n_vars, n_vars)"
+    assert set(np.unique(A)).issubset({0.0, 1.0}), "A must be binary (0s and 1s)"
     print("    ✅ hill_climb OK")
 
-    # RESUMEN
+    # SUMMARY
     print("\n" + "=" * 60)
-    print("✅ TODOS LOS TESTS PASARON")
+    print("✅ ALL TESTS PASSED")
     print("=" * 60)
-    print("\nNúmeros de referencia para verificación manual:")
-    print(f"  Vecinos de var 0 en cliente 0: {sorted(pc.tolist())}")
-    print(f"  Peso de cliente 0:             {w:.4f}")
-    print(f"  Edges orientados (skeleton test): {int(A.sum())}")
+    print("\nReference numbers for manual verification:")
+    print(f"  Neighbours of var 0 on client 0: {sorted(pc.tolist())}")
+    print(f"  Weight of client 0:              {w:.4f}")
+    print(f"  Oriented edges (skeleton test):  {int(A.sum())}")
 
     bridge.quit()
 

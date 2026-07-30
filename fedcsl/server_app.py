@@ -147,9 +147,9 @@ def _print_leaderboard(rows: list[dict], summary: dict) -> None:
     """Print a F1-style 'lap times' table: fastest client first."""
     sep = "=" * 60
     print("\n" + sep)
-    print("  FedCSL - Timing (estilo parrilla F1, mas rapido primero)")
+    print("  FedCSL - Timing (F1 grid style, fastest first)")
     print(sep)
-    print(f"  {'Pos':>3} {'Cliente':>7} {'Engine':>6} {'R1 (s)':>8} {'R2 (s)':>8} {'Total (s)':>10}")
+    print(f"  {'Pos':>3} {'Client':>7} {'Engine':>6} {'R1 (s)':>8} {'R2 (s)':>8} {'Total (s)':>10}")
     for row in rows:
         print(
             f"  {row['rank']:>3} {row['client_idx']:>7} {row['engine_idx']:>6} "
@@ -159,8 +159,8 @@ def _print_leaderboard(rows: list[dict], summary: dict) -> None:
     print(f"  Round 1 (wall)        = {summary['round1_wall_s']:.2f} s")
     print(f"  Round 2 (wall)        = {summary['round2_wall_s']:.2f} s")
     print(f"  Train (strategy.start) = {summary['train_elapsed_s']:.2f} s")
-    print(f"  Resultados (metricas+guardado) = {summary['results_time_s']:.2f} s")
-    print(f"  TOTAL servidor        = {summary['total_server_s']:.2f} s")
+    print(f"  Results (metrics+saving) = {summary['results_time_s']:.2f} s")
+    print(f"  TOTAL server          = {summary['total_server_s']:.2f} s")
     print(sep)
 
 
@@ -228,7 +228,7 @@ def main(grid: Grid, context: Context) -> None:
         results_time = 0.0
         print("[FedCSL] No final DAG produced — check client logs.")
 
-    # ── Timing report ("F1") guardado en output-dir junto a dag_final.npy ──────
+    # ── Timing report ("F1") saved in output-dir next to dag_final.npy ────────
     client_timing, round_wall = strategy.get_timing()
     rows = _build_leaderboard(client_timing)
     summary = {
@@ -263,8 +263,8 @@ class FedCSLStrategy(Strategy):
         self._skeleton    = None
         self._PCs         = None
         self._dag         = None
-        self._round_t0      = {}   # server_round -> time.time() en configure_train
-        self._round_wall    = {}   # server_round -> segundos (configure_train -> aggregate_train)
+        self._round_t0      = {}   # server_round -> time.time() at configure_train
+        self._round_wall    = {}   # server_round -> seconds (configure_train -> aggregate_train)
         self._client_timing = {}   # server_round -> [{"client_idx", "engine_idx", "time_s"}, ...]
 
     def configure_train(self, server_round, arrays, config, grid):

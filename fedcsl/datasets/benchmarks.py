@@ -301,8 +301,7 @@ def _load_benchmark_data(name: str, n_total: int = 5000) -> np.ndarray:
         available = [c for c in node_names if c in df.columns]
         df = df[available]
 
-    # Convertir cualquier columna no numérica (object, category, bool, ...) a integer codes
-    # Convert any column no numeric (object, category, bool, ...) to integer codes.
+    # Convert any non-numeric column (object, category, bool, ...) to integer codes.
     for col in df.columns:
         if not pd.api.types.is_numeric_dtype(df[col]):
             df[col] = pd.factorize(df[col])[0]

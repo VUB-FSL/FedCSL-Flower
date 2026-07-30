@@ -1,8 +1,8 @@
 function order = graphtopoorder(G)
 %GRAPHTOPOORDER Topological ordering of a DAG.
-%   Reemplazo del graphtopoorder deprecado de Bioinformatics Toolbox.
-%   G es matriz sparse donde G(i,j)=1 significa arista i->j.
-%   Usa el algoritmo de Kahn (BFS sobre in-degree).
+%   Replacement for the deprecated graphtopoorder of the Bioinformatics Toolbox.
+%   G is a sparse matrix where G(i,j)=1 means edge i->j.
+%   Uses Kahn's algorithm (BFS over in-degree).
 
 n = size(G, 1);
 

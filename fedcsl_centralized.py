@@ -1,11 +1,11 @@
 """
 fedcsl_centralized.py
 ---------------------
-Equivalente Python de FedCSL.m — todo en un proceso, sin Flower.
-Sirve para verificar que la lógica de agregación en Python produce
-los mismos resultados que el MATLAB original antes de federar.
+Python equivalent of FedCSL.m — everything in one process, no Flower.
+Useful to verify that the Python aggregation logic reproduces the results of
+the original MATLAB code before federating.
 
-Correr desde la raíz del proyecto:
+Run from the project root:
     conda activate fedcsl
     python fedcsl_centralized.py
 """
@@ -16,7 +16,7 @@ import numpy as np
 
 from fedcsl.matlab_bridge import MatlabBridge
 
-# ── configuración ────────────────────────────────────────────────────────────
+# ── configuration ────────────────────────────────────────────────────────────
 PROJECT_ROOT = r"C:\Users\kamil\Desktop_new\Stage\Proyectos\FedCSL-Flower"
 DATA_PATH    = PROJECT_ROOT + r"\dataset\Child_5000samples.txt"
 GRAPH_PATH   = PROJECT_ROOT + r"\dataset\Child_graph.txt"
@@ -28,17 +28,17 @@ SEED         = 42
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Utilidades de datos
+# Data utilities
 # ══════════════════════════════════════════════════════════════════════════════
 
 def load_data():
-    data         = np.loadtxt(DATA_PATH,  dtype=float) + 1  # base-1 como MATLAB
+    data         = np.loadtxt(DATA_PATH,  dtype=float) + 1  # base-1 like MATLAB
     ground_truth = np.loadtxt(GRAPH_PATH, dtype=float)
     return data, ground_truth
 
 
 def split_unequal(data, m, seed=42):
-    """Eq. (11) del paper — misma lógica que split_dataset.m"""
+    """Eq. (11) of the paper — same logic as split_dataset.m"""
     rng = np.random.default_rng(seed)
     idx = rng.permutation(data.shape[0])
     data = data[idx]
@@ -52,39 +52,39 @@ def split_unequal(data, m, seed=42):
         size_k = n_c1 + step * k
         splits.append(data[pos: pos + size_k])
         pos += size_k
-    if pos < n:                          # muestras restantes al último cliente
+    if pos < n:                          # leftover samples go to the last client
         splits[-1] = np.vstack([splits[-1], data[pos:]])
     return splits
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Lógica de agregación SERVER-SIDE (Python puro, sin MATLAB)
-# Equivalente a las líneas 40-71 de FedCSL.m
+# SERVER-SIDE aggregation logic (pure Python, no MATLAB)
+# Equivalent to lines 40-71 of FedCSL.m
 # ══════════════════════════════════════════════════════════════════════════════
 
 def aggregate_neighbors(PCs, W, n_vars):
     """
-    Steps 1-3 y 1-4: determina el conjunto óptimo de vecinos causales
-    para cada variable mediante agregación ponderada entre clientes.
+    Steps 1-3 and 1-4: determine the optimal set of causal neighbours for each
+    variable through weighted aggregation across clients.
 
-    PCs   : lista de listas — PCs[k][i] = array de vecinos de var i en cliente k
-    W     : array (m,) de pesos de clientes
-    n_vars: número de variables
+    PCs   : list of lists — PCs[k][i] = array of neighbours of var i on client k
+    W     : array (m,) of client weights
+    n_vars: number of variables
 
-    Retorna
+    Returns
     -------
-    causal_adjs : lista de n_vars arrays, cada uno con los índices de vecinos
+    causal_adjs : list of n_vars arrays, each holding the neighbour indices
     """
     causal_adjs = []
     for var in range(n_vars):
-        # Step 1-3: número óptimo de vecinos (weighted vote)
-        vec2num = np.zeros(n_vars)          # índice = número de vecinos
+        # Step 1-3: optimal number of neighbours (weighted vote)
+        vec2num = np.zeros(n_vars)          # index = number of neighbours
         for k, pc_k in enumerate(PCs):
             n_neighbors = len(pc_k[var])
             vec2num[n_neighbors] += W[k]
-        num_adj = int(np.argmax(vec2num))   # número con mayor peso acumulado
+        num_adj = int(np.argmax(vec2num))   # count with the highest accumulated weight
 
-        # Step 1-4: cuáles variables son vecinos (weighted vote)
+        # Step 1-4: which variables are neighbours (weighted vote)
         vec2var = np.zeros(n_vars)
         for k, pc_k in enumerate(PCs):
             for v in pc_k[var]:
@@ -96,7 +96,7 @@ def aggregate_neighbors(PCs, W, n_vars):
 
 
 def build_tgs(causal_adjs, n_vars):
-    """Construye el Tentative Global Skeleton a partir de causal_adjs."""
+    """Build the Tentative Global Skeleton from causal_adjs."""
     TGS = np.zeros((n_vars, n_vars))
     for var, neighbors in enumerate(causal_adjs):
         for nb in neighbors:
@@ -106,27 +106,27 @@ def build_tgs(causal_adjs, n_vars):
 
 def correct_asymmetric_edges(TGS, W, PCs, n_vars, m):
     """
-    Step 2 — Eq. (7) y (8): corrige edges asimétricos en TGS.
-    Equivalente a TGS2skeleton.m
+    Step 2 — Eq. (7) and (8): correct asymmetric edges in the TGS.
+    Equivalent to TGS2skeleton.m
     """
     skeleton = TGS.copy()
 
     for i in range(n_vars):
         for j in range(i + 1, n_vars):
             if TGS[i, j] == TGS[j, i]:
-                continue                   # simétrico — nada que corregir
+                continue                   # symmetric — nothing to correct
 
-            # edge asimétrico: calcular score entre todos los clientes
+            # asymmetric edge: compute the score across all clients
             score = 0.0
             for k in range(m):
-                i_in_j = j in PCs[k][i]   # j es vecino de i en cliente k
-                j_in_i = i in PCs[k][j]   # i es vecino de j en cliente k
+                i_in_j = j in PCs[k][i]   # j is a neighbour of i on client k
+                j_in_i = i in PCs[k][j]   # i is a neighbour of j on client k
 
                 if i_in_j and j_in_i:
                     score += W[k] * 2
                 elif not i_in_j and not j_in_i:
                     score += W[k] * (-2)
-                # caso mixto: contribución 0
+                # mixed case: contributes 0
 
             if score >= 0:
                 skeleton[i, j] = skeleton[j, i] = 1
@@ -138,8 +138,8 @@ def correct_asymmetric_edges(TGS, W, PCs, n_vars, m):
 
 def aggregate_orientations(As, W):
     """
-    Step 3 server-side — Eq. (9) y (10):
-    combina las matrices de adyacencia orientadas de cada cliente.
+    Step 3 server-side — Eq. (9) and (10):
+    combine each client's oriented adjacency matrices.
     """
     As_avg = sum(A * w for A, w in zip(As, W))
 
@@ -149,7 +149,7 @@ def aggregate_orientations(As, W):
     for i in range(n_vars):
         for j in range(i + 1, n_vars):
             if As_avg[i, j] == 0 and As_avg[j, i] == 0:
-                continue                   # sin edge
+                continue                   # no edge
             if As_avg[i, j] >= As_avg[j, i]:
                 dag[i, j] = 1             # i → j
             else:
@@ -159,13 +159,13 @@ def aggregate_orientations(As, W):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Evaluación
+# Evaluation
 # ══════════════════════════════════════════════════════════════════════════════
 
 def evaluate(dag, ground_truth):
     """
-    Calcula SHD, F1, precision y recall comparando dag con ground_truth.
-    Ambas matrices son (n_vars x n_vars) con valores 0/1.
+    Compute SHD, F1, precision and recall by comparing dag with ground_truth.
+    Both matrices are (n_vars x n_vars) with 0/1 values.
     """
     n = dag.shape[0]
     tp = fp = fn = 0
@@ -182,7 +182,7 @@ def evaluate(dag, ground_truth):
 
             if true_edge and pred_edge:
                 tp += 1
-                # dirección equivocada = reverse (+1 SHD)
+                # wrong direction = reverse (+1 SHD)
                 if pred_ij != true_ij or pred_ji != true_ji:
                     shd += 1
             elif true_edge and not pred_edge:
@@ -201,41 +201,41 @@ def evaluate(dag, ground_truth):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Pipeline principal — equivalente directo de FedCSL.m
+# Main pipeline — direct equivalent of FedCSL.m
 # ══════════════════════════════════════════════════════════════════════════════
 
 def fedcsl_centralized(datasets, bridge, alpha=0.01, max_k=3):
     """
-    Corre FedCSL completo en un solo proceso.
-    Estructura idéntica a FedCSL.m para facilitar verificación.
+    Run the full FedCSL algorithm in a single process.
+    Structure kept identical to FedCSL.m to make verification easier.
     """
     m      = len(datasets)
     n_vars = datasets[0].shape[1]
 
     t0 = time.time()
 
-    # ── Step 1-1 + 1-2: cada cliente corre HITON-PC y calcula su peso ────────
-    print(f"\n[Step 1] Federated Causal Neighbor Learning ({m} clientes)...")
-    PCs = []   # PCs[k][i] = vecinos causales de var i en cliente k
+    # ── Step 1-1 + 1-2: each client runs HITON-PC and computes its weight ────
+    print(f"\n[Step 1] Federated Causal Neighbor Learning ({m} clients)...")
+    PCs = []   # PCs[k][i] = causal neighbours of var i on client k
     W   = np.zeros(m)
 
     for k, dataset in enumerate(datasets):
         pvals_all = []
         pc_k = []
-        
+
         for i in range(n_vars):
             pc_i, pvals_i = bridge.hiton_pc(dataset, i, alpha, max_k)
             pc_k.append(set(pc_i.tolist()))
-            # acumular solo j > i, igual que FedCSL.m línea 32
+            # accumulate only j > i, same as FedCSL.m line 32
             pvals_all.extend(pvals_i[i:].tolist())
 
         PCs.append(pc_k)
         W[k] = bridge.calculate_weight(np.array(pvals_all), alpha)
-        print(f"  Cliente {k}: {dataset.shape[0]} muestras, peso={W[k]:.4f}")
+        print(f"  Client {k}: {dataset.shape[0]} samples, weight={W[k]:.4f}")
 
-    print(f"  Pesos: {np.round(W, 4)}")
+    print(f"  Weights: {np.round(W, 4)}")
 
-    # ── Steps 1-3, 1-4, Step 2: aggregación en el server (Python puro) ───────
+    # ── Steps 1-3, 1-4, Step 2: server-side aggregation (pure Python) ────────
     print("\n[Step 2] Federated Global Skeleton Construction...")
     causal_adjs = aggregate_neighbors(PCs, W, n_vars)
     TGS         = build_tgs(causal_adjs, n_vars)
@@ -243,13 +243,13 @@ def fedcsl_centralized(datasets, bridge, alpha=0.01, max_k=3):
     n_edges     = int(skeleton.sum() / 2)
     print(f"  Skeleton: {n_edges} edges")
 
-    # ── Step 3: cada cliente orienta con hill-climbing, server agrega ─────────
+    # ── Step 3: each client orients with hill-climbing, server aggregates ────
     print("\n[Step 3] Federated Skeleton Orientation...")
     As = []
     for k, dataset in enumerate(datasets):
         A_k = bridge.hill_climb(dataset, skeleton)
         As.append(A_k)
-        print(f"  Cliente {k}: {int(A_k.sum())} edges orientados")
+        print(f"  Client {k}: {int(A_k.sum())} oriented edges")
 
     dag = aggregate_orientations(As, W)
 
@@ -260,11 +260,11 @@ def fedcsl_centralized(datasets, bridge, alpha=0.01, max_k=3):
 # ══════════════════════════════════════════════════════════════════════════════
 # Main
 # ══════════════════════════════════════════════════════════════════════════════
-# nuvo split para replicar exactamente split_dataset.m de MATLAB
+# new split, to replicate MATLAB's split_dataset.m exactly
 def split_unequal(data, m):
     """
-    Replica split_dataset.m exactamente.
-    Sin shuffle — corta secuencialmente en bloques de tamaño aritmetico.
+    Exact replica of split_dataset.m.
+    No shuffle — cuts sequentially into blocks of arithmetic size.
     """
     n = data.shape[0]
     n_c1 = n // (2 * m)
@@ -281,46 +281,46 @@ def split_unequal(data, m):
 
 def main():
     print("=" * 60)
-    print("FedCSL Centralizado — verificación contra baseline MATLAB")
+    print("Centralized FedCSL — verification against the MATLAB baseline")
     print("=" * 60)
 
-    # cargar datos
+    # load data
     data, ground_truth = load_data()
-    datasets = split_unequal(data, N_CLIENTS) # nueva funcion split_unequal que replica exactamente split_dataset.m
-    print(f"\nDataset: Child {data.shape}, clientes: {N_CLIENTS}, seed: {SEED}")
+    datasets = split_unequal(data, N_CLIENTS)  # new split_unequal, an exact replica of split_dataset.m
+    print(f"\nDataset: Child {data.shape}, clients: {N_CLIENTS}, seed: {SEED}")
 
-    # inicializar bridge
+    # initialise the bridge
     bridge = MatlabBridge(PROJECT_ROOT)
 
-    # correr pipeline
+    # run the pipeline
     dag, elapsed = fedcsl_centralized(datasets, bridge, ALPHA, MAX_K)
 
-    # evaluar
+    # evaluate
     metrics = evaluate(dag, ground_truth)
 
     print("\n" + "=" * 60)
-    print("RESULTADOS")
+    print("RESULTS")
     print("=" * 60)
     print(f"  SHD       = {metrics['SHD']}")
     print(f"  F1        = {metrics['F1']:.4f}")
     print(f"  Precision = {metrics['precision']:.4f}")
     print(f"  Recall    = {metrics['recall']:.4f}")
-    print(f"  Tiempo    = {elapsed:.4f} s")
+    print(f"  Time      = {elapsed:.4f} s")
 
     print("\n" + "=" * 60)
-    print("BASELINE MATLAB (referencia):")
+    print("MATLAB BASELINE (reference):")
     print("  SHD=3, F1=0.9167, Precision=0.9565, Recall=0.8800")
     print("=" * 60)
 
-    # verificación automática
+    # automatic verification
     if metrics['SHD'] == 3 and abs(metrics['F1'] - 0.9167) < 0.001:
-        print("\n✅ REPLICACIÓN EXITOSA — números coinciden con MATLAB")
+        print("\n✅ REPLICATION SUCCESSFUL — numbers match MATLAB")
     else:
-        print("\n⚠️  Los números difieren del baseline MATLAB.")
-        print("   Causas posibles:")
-        print("   1. La función split_unequal no replica split_dataset.m exactamente")
-        print("   2. Diferencia en cómo se acumulan los p-values (línea 32 FedCSL.m)")
-        print("   3. Revisar evaluate() vs eva_DAG.m")
+        print("\n⚠️  The numbers differ from the MATLAB baseline.")
+        print("   Possible causes:")
+        print("   1. split_unequal does not replicate split_dataset.m exactly")
+        print("   2. Difference in how the p-values are accumulated (FedCSL.m line 32)")
+        print("   3. Check evaluate() against eva_DAG.m")
 
     bridge.quit()
 

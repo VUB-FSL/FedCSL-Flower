@@ -1,25 +1,25 @@
 #!/bin/bash
 # =============================================================================
-# FedCSL-Flower — job batch de experimentos (CSV) en VUB Hydra.
+# FedCSL-Flower — batch experiment job (CSV) on VUB Hydra.
 #
-# Hydra usa SLURM; la extension .pbs es solo convencion del grupo (igual que
-# en FedDAG-Flower). Reusa scripts/run_experiments.py directamente: ya tiene
-# --batch/--machine, no hace falta un run_batch_hpc.py separado.
+# Hydra uses SLURM; the .pbs extension is just the group's convention (same as
+# in FedDAG-Flower). It reuses scripts/run_experiments.py directly: that already
+# has --batch/--machine, so no separate run_batch_hpc.py is needed.
 #
-# Dos modos de uso:
+# Two usage modes:
 #
-#   1) Suelto, como en FedDAG (--dataset/--num-clients directos, sin CSV):
+#   1) One-off, as in FedDAG (--dataset/--num-clients directly, no CSV):
 #        mkdir -p logs
 #        sbatch --export=ALL,DATASET="sachs",NUM_CLIENTS="5" hpc/hydra_job.pbs
 #
-#   2) Batch desde un experiments.csv ya armado:
+#   2) Batch from an already-prepared experiments.csv:
 #        sbatch --export=ALL,EXP_RANGE="1-5",INPUT_CSV="results/PC/experiments.csv" hpc/hydra_job.pbs
 #
-# Ambos modos aceptan opcionalmente MAX_PARALLEL_CLIENTS (nº de engines/licencias
-# MATLAB concurrentes; por defecto corre todos los clientes en paralelo):
+# Both modes optionally accept MAX_PARALLEL_CLIENTS (number of concurrent MATLAB
+# engines/licences; by default every client runs in parallel):
 #        sbatch --export=ALL,...,MAX_PARALLEL_CLIENTS="2" hpc/hydra_job.pbs
 #
-# Seguimiento:
+# Monitoring:
 #   squeue -u $USER
 #   scancel <JOBID>
 #   tail -f logs/fedcsl_<JOBID>.out
@@ -32,11 +32,11 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
-# Memoria: NO se fija como directiva aqui. La Bechmarking Suite la pasa por linea
-# de comandos en cada sbatch (--mem-per-cpu en modo normal, o --mem=0 con nodo
-# exclusivo). Tener un "#SBATCH --mem-per-cpu" fijo aqui hace que sbatch aborte
-# con "--mem, --mem-per-cpu ... are mutually exclusive" cuando el lanzador usa
-# --mem=0. Para uso MANUAL del .pbs, anade --mem-per-cpu=6G al sbatch.
+# Memory: NOT fixed as a directive here. Bechmarking-Suite passes it on the
+# command line in each sbatch (--mem-per-cpu in normal mode, or --mem=0 with an
+# exclusive node). A fixed "#SBATCH --mem-per-cpu" here makes sbatch abort with
+# "--mem, --mem-per-cpu ... are mutually exclusive" when the launcher uses
+# --mem=0. For MANUAL use of the .pbs, add --mem-per-cpu=6G to the sbatch.
 #SBATCH --partition=zen4
 #SBATCH --mail-type=BEGIN,END,FAIL
 #SBATCH --mail-user=kami.obregon.4689@gmail.com
@@ -44,65 +44,65 @@
 set -euo pipefail
 source "$(dirname "$0")/hydra_env.pbs" 2>/dev/null || source hpc/hydra_env.pbs
 
-# ── Parametros (editables aqui o via sbatch --export) ─────────────────────────
+# ── Parameters (editable here or via sbatch --export) ─────────────────────────
 MACHINE="${MACHINE:-Hydra}"
 DATASET="${DATASET:-}"
 NUM_CLIENTS="${NUM_CLIENTS:-}"
 EXP_RANGE="${EXP_RANGE:-}"
 INPUT_CSV="${INPUT_CSV:-}"
-# Nº de engines/licencias MATLAB concurrentes (Bechmarking Suite: barrido por-job,
-# NO por fila de CSV -- run_experiments.py lo aplica igual a TODAS las filas que
-# procese esta invocacion, ver --batch en scripts/run_experiments.py).
+# Number of concurrent MATLAB engines/licences (Bechmarking-Suite: swept per-job,
+# NOT per CSV row -- run_experiments.py applies it identically to EVERY row this
+# invocation processes, see --batch in scripts/run_experiments.py).
 MAX_PARALLEL_CLIENTS="${MAX_PARALLEL_CLIENTS:-}"
 
-# Cada job corre en un subdir AISLADO results/<MACHINE>_job<JOBID>/ y al final
-# fusiona sus CSV de vuelta a results/<MACHINE>/ de forma ATOMICA (flock). Sin esto,
-# dos jobs concurrentes (la Bechmarking Suite lanza una ventana de jobs en paralelo)
-# se pisaban el experiments.csv compartido (un job leia las filas de otro -> corria
-# las equivocadas o ninguna) y corrompian el results.csv con appends entrelazados.
+# Each job runs in an ISOLATED subdir results/<MACHINE>_job<JOBID>/ and at the end
+# merges its CSVs back into results/<MACHINE>/ ATOMICALLY (flock). Without this,
+# two concurrent jobs (Bechmarking-Suite launches a window of parallel jobs)
+# clobbered the shared experiments.csv (one job read another's rows -> ran the
+# wrong ones or none) and corrupted results.csv with interleaved appends.
 JOB_TAG="${MACHINE}_job${SLURM_JOB_ID:-$$}"
 
 merge_results() {
-    # $1 = tag base compartido ; $2 = subdir aislado de este job
+    # $1 = shared base tag ; $2 = this job's isolated subdir
     local base="$1" job="$2"
     mkdir -p "results/${base}"
     exec 9>"results/${base}/.merge.lock"
-    flock 9                              # serializa la fusion entre jobs concurrentes
+    flock 9                              # serialises the merge across concurrent jobs
     local name src dst
     for name in results experiments timing_summary; do
         src="results/${job}/${name}.csv"
         dst="results/${base}/${name}.csv"
         [ -f "$src" ] || continue
         if [ ! -f "$dst" ]; then
-            cp "$src" "$dst"            # primer job: crea el compartido con cabecera
+            cp "$src" "$dst"            # first job: creates the shared file with header
         else
-            tail -n +2 "$src" >> "$dst" # resto: solo filas de datos (sin cabecera)
+            tail -n +2 "$src" >> "$dst" # rest: data rows only (no header)
         fi
     done
     flock -u 9
     exec 9>&-
-    echo "  [merge] results/${job} -> results/${base} (atomico, flock)"
+    echo "  [merge] results/${job} -> results/${base} (atomic, flock)"
 }
 
 echo "  MACHINE             : $MACHINE"
-echo "  DATASET             : ${DATASET:-<no usado, modo --batch>}"
-echo "  NUM_CLIENTS         : ${NUM_CLIENTS:-<no usado, modo --batch>}"
-echo "  EXP_RANGE           : ${EXP_RANGE:-<no usado, modo suelto>}"
-echo "  INPUT_CSV           : ${INPUT_CSV:-<no usado, modo suelto>}"
-echo "  MAX_PARALLEL_CLIENTS: ${MAX_PARALLEL_CLIENTS:-<default: todos los clientes en paralelo>}"
+echo "  DATASET             : ${DATASET:-<unused, --batch mode>}"
+echo "  NUM_CLIENTS         : ${NUM_CLIENTS:-<unused, --batch mode>}"
+echo "  EXP_RANGE           : ${EXP_RANGE:-<unused, one-off mode>}"
+echo "  INPUT_CSV           : ${INPUT_CSV:-<unused, one-off mode>}"
+echo "  MAX_PARALLEL_CLIENTS: ${MAX_PARALLEL_CLIENTS:-<default: all clients in parallel>}"
 echo ""
 
 if [ -n "$DATASET" ]; then
-    # Modo suelto, como FedDAG: --dataset/--num-clients directos.
+    # One-off mode, as in FedDAG: --dataset/--num-clients directly.
     ARGS=(--machine "$JOB_TAG" --dataset "$DATASET")
     [ -n "$NUM_CLIENTS" ] && ARGS+=(--num-clients "$NUM_CLIENTS")
     [ -n "$MAX_PARALLEL_CLIENTS" ] && ARGS+=(--max-parallel-clients "$MAX_PARALLEL_CLIENTS")
     python scripts/run_experiments.py "${ARGS[@]}"
     merge_results "$MACHINE" "$JOB_TAG"
 else
-    # Modo batch: EXP_RANGE sobre un experiments.csv, en el subdir AISLADO del job
-    # (cada job copia SU input a su propio dir -> ya no hay un experiments.csv
-    # compartido que dos jobs concurrentes puedan pisarse).
+    # Batch mode: EXP_RANGE over an experiments.csv, inside the job's ISOLATED
+    # subdir (each job copies ITS input into its own dir -> there is no longer a
+    # shared experiments.csv that two concurrent jobs could clobber).
     EXP_RANGE="${EXP_RANGE:-1}"
     INPUT_CSV="${INPUT_CSV:-results/${MACHINE}/experiments.csv}"
     mkdir -p "results/${JOB_TAG}"
@@ -115,5 +115,5 @@ fi
 
 echo ""
 echo "  Finished : $(date)"
-echo "  Resultados (fusionados) en results/${MACHINE}/{results.csv,timing_summary.csv}"
-echo "  Subdir aislado de este job: results/${JOB_TAG}/ (lap times en .../timing/)"
+echo "  Results (merged) in results/${MACHINE}/{results.csv,timing_summary.csv}"
+echo "  This job's isolated subdir: results/${JOB_TAG}/ (lap times in .../timing/)"
