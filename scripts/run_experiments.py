@@ -381,7 +381,7 @@ def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -
         #  unrecognised fields -> "Unknown simulation config field".)
     ]
 
-    cmd = _flwr_cmd_prefix() + ["run", ".", "local-simulation", "--stream"]
+    cmd = _flwr_cmd_prefix() + ["run", ".", "--stream"]
     for item in fed_cfg:
         cmd += ["--federation-config", item]
     cmd += ["--run-config", _run_config_str(run_cfg)]

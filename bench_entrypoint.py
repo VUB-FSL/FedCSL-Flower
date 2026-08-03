@@ -113,7 +113,7 @@ def _run_flwr_isolated(cfg: dict, output_dir: str, max_parallel: int | None) -> 
         f"init-args-num-cpus={host_cpus}",
         "init-args-num-gpus=0",
     ]
-    cmd = _RE._flwr_cmd_prefix() + ["run", ".", "local-simulation", "--stream"]
+    cmd = _RE._flwr_cmd_prefix() + ["run", ".", "--stream"]
     for item in fed_cfg:
         cmd += ["--federation-config", item]
     cmd += ["--run-config", _RE._run_config_str(run_cfg)]
