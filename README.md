@@ -56,8 +56,9 @@ conda activate fedcsl
 cd FedCSL-Flower
 pip install -e .
 
-# 3. MATLAB Engine API for Python — NOT a pip package. Install from your MATLAB:
-#    cd "<matlabroot>\extern\engines\python"  &&  python setup.py install
+# 3. MATLAB Engine API for Python
+#    Since R2022b, MathWorks publishes this on PyPI. You can install it directly:
+#    pip install matlabengine
 #    (verify:  python -c "import matlab.engine")
 ```
 
