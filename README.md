@@ -107,7 +107,7 @@ flwr run . local-simulation --stream --federation-config "num-supernodes=5"
 # override config on the command line
 flwr run . local-simulation --stream \
   --federation-config "num-supernodes=5" \
-  --run-config "dataset=child num-clients=5 num-samples=6000 partition-scheme=unequal"
+  --run-config 'dataset="child" num-clients=5 num-samples=6000 partition-scheme="unequal"'
 ```
 
 This saves `dag_final.npy` + `test.npy` to the project root and prints the final
@@ -179,7 +179,7 @@ unequal split, run FedDAG with:
 
 ```bash
 # in FedDAG-Flower
-flwr run . --stream --run-config "dataset=child partition-scheme=unequal ..."
+flwr run . --stream --run-config 'dataset="child" partition-scheme="unequal" ...'
 ```
 
 Reproduce the parity check (benchmarks are byte-identical; simulation is
