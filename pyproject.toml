@@ -8,7 +8,8 @@ version = "2.0.0"
 description = "FedCSL: Federated Causal Structure Learning with Flower (+ MATLAB engine)"
 license = "Apache-2.0"
 dependencies = [
-    "flwr[simulation]>=1.29.0",
+    # due to the Flower App Bundle being overhauled to only include certain file extensions, .m files from MATLAB would not get bundled, breaking the algorithm for Flower 1.30 and beyond
+    "flwr[simulation]==1.29.0",
     "numpy>=1.24.0",
     # Shared data/eval/visualisation harness (vendored from FedDAG):
     "scipy>=1.7.0",

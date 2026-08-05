@@ -28,6 +28,8 @@ aggregation run in **Python/Flower**.
 > and metrics as [FedDAG-Flower](../FedDAG-Flower)** so the two methods can be
 > compared on the same footing (see [Honest comparison](#honest-comparison-with-feddag)).
 
+> ⚠️ **Warning:** This project must run on Flower 1.29.0. Due to the Flower App Bundle being overhauled to only include certain file extensions, .m files from MATLAB would not get bundled, breaking the algorithm for Flower 1.30 and beyond.
+
 ---
 
 ## What's shared with FedDAG (the "same playing field")
