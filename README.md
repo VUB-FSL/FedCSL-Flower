@@ -28,7 +28,10 @@ aggregation run in **Python/Flower**.
 > and metrics as [FedDAG-Flower](../FedDAG-Flower)** so the two methods can be
 > compared on the same footing (see [Honest comparison](#honest-comparison-with-feddag)).
 
-> ⚠️ **Warning:** This project must run on Flower 1.29.0. Due to the Flower App Bundle being overhauled to only include certain file extensions, .m files from MATLAB would not get bundled, breaking the algorithm for Flower 1.30 and beyond.
+> ⚠️ **Warning:** This project must run on Flower 1.29.0. Due to the Flower App
+> Bundle being overhauled to only include certain file extensions, `.m` files
+> from MATLAB would not get bundled, breaking the algorithm on Flower 1.30 and
+> beyond.
 
 ---
 
@@ -54,18 +57,22 @@ thresholds), so its config and `results.csv` are a direct subset.
 conda create -n fedcsl python=3.10 -y
 conda activate fedcsl
 
-# 2. Project + Python deps
+# 2. Project + Python deps (this already pulls `matlabengine` from PyPI)
 cd FedCSL-Flower
 pip install -e .
 
-# 3. MATLAB Engine API for Python
-#    Since R2022b, MathWorks publishes this on PyPI. You can install it directly:
-#    pip install matlabengine
-#    (verify:  python -c "import matlab.engine")
+# 3. Verify the MATLAB Engine API is importable
+python -c "import matlab.engine; print('MATLAB engine OK')"
 ```
 
+`matlabengine` (MathWorks' PyPI package, R2022b+) is a declared dependency in
+`pyproject.toml`, so step 2 installs it. On clusters where MATLAB comes from a
+module instead, install the engine from `<matlabroot>/extern/engines/python`
+(see [`hpc/setup_hydra.pbs`](hpc/setup_hydra.pbs), step 5).
+
 Benchmark data (`data/benchmarks/`) ships with the repo, so no downloads are
-needed for `sachs` / `child` / `alarm`.
+needed for `sachs` / `child` / `alarm` (nor for the pre-generated `pigs` /
+`link` caches — see [Datasets](#datasets)).
 
 > **`import matlab.engine` fails?** A stray pip package named `matlab`
 > (`…/site-packages/matlab.py`) shadows the real engine. Remove it
@@ -77,11 +84,12 @@ needed for `sachs` / `child` / `alarm`.
 
 ## Run
 
-> **The experiment runner is the recommended way to run.** It boots Flower's
-> built-in `local-simulation` federation, sets `num-supernodes`, fixes UTF-8
-> output on Windows, checks the MATLAB engine, then writes the results CSV, saves
-> the model, and (optionally) renders the visualisation. Running the raw Flower
-> CLI (Option B) does the same training but without the CSV/model bookkeeping.
+> **The experiment runner is the recommended way to run.** It sizes Ray so that
+> N clients (= N MATLAB engine seats) run concurrently, sets `num-supernodes`,
+> fixes UTF-8 output on Windows, checks the MATLAB engine, then writes the
+> results CSV, saves the model + timing report, and (optionally) renders the
+> visualisation. Running the raw Flower CLI (Option B) does the same training
+> but without the CSV/model bookkeeping.
 
 ### Option A — Experiment runner (recommended)
 
@@ -93,28 +101,64 @@ python scripts/run_experiments.py --batch 1-5     # re-run exp ids from experime
 ```
 
 The runner assigns `exp_id`/`model_id`, writes `results/<machine>/results.csv`
-+ `experiments.csv`, moves the model into `models/<machine>/dag_<id>.npy` /
-`test_<id>.npy`, and (with `--visualize`) renders `visualization_<id>.png`.
++ `experiments.csv` + `timing_summary.csv`, moves the model into
+`models/<machine>/dag_<id>.npy` / `test_<id>.npy` and the per-client lap times
+into `results/<machine>/timing/timing_<id>.csv`, and (with `--visualize`)
+renders `models/<machine>/visualization_<id>.png`. Ids are zero-padded to 4
+digits (`dag_0001.npy`).
+
+Runner flags (all optional; anything not passed falls back to the
+`pyproject.toml` value):
+
+| Flag | Meaning |
+|---|---|
+| `--machine NAME` | sub-folder under `results/` and `models/` (default `PC`) |
+| `--batch 1-5` | re-run the `exp_id` range stored in `experiments.csv` |
+| `--dataset`, `--num-nodes`, `--num-clients`, `--num-samples` | data knobs |
+| `--partition-scheme {unequal,equal}`, `--sem-type`, `--n-bins` | split / simulation knobs |
+| `--data-seed`, `--graph-seed`, `--alpha`, `--max-k`, `--num-server-rounds` | algorithm / reproducibility knobs |
+| `--data-dir DIR` | use pre-generated `client_<id>.npy` (Bechmarking-Suite) instead of regenerating data |
+| `--matlab-roots A,B` | comma-separated MATLAB install roots → one engine per root (Windows multi-account only) |
+| `--max-parallel-clients N` | how many clients (= MATLAB engines = licence seats) run **concurrently**. Default: all clients, capped by visible CPUs |
+| `--visualize` | render the dashboard after the run |
 
 ### Option B — Flower CLI directly
 
-The app runs on Flower's built-in **`local-simulation`** federation, so no
-`[tool.flwr.federations]` block is needed in `pyproject.toml`. Pass the
-federation name positionally and set `num-supernodes` (which **must equal**
-`num-clients`) via `--federation-config`:
+Flower 1.29 moved what used to be the `[tool.flwr.federations]` block **out of
+`pyproject.toml`** and into the Flower configuration file
+(`~/.flwr/config.toml`), where it is now a **SuperLink connection**. The
+positional argument of `flwr run` is the *name of a connection defined there*
+(not a federation name from `pyproject.toml`), and `--federation-config`
+overrides that connection's `options`:
+
+```toml
+# ~/.flwr/config.toml — created once per machine
+[superlink]
+default = "local-sim"
+
+[superlink.local-sim]
+address = ":local:"          # ":local:" = Flower's built-in local simulation
+options.num-supernodes = 5
+```
 
 ```bash
-# uses the pyproject.toml config as-is
-flwr run . local-simulation --stream --federation-config "num-supernodes=5"
+# uses the DEFAULT connection + the pyproject.toml run-config as-is
+# (this is what scripts/run_experiments.py invokes, plus its Ray-sizing flags)
+flwr run . --stream --federation-config "num-supernodes=5"
 
-# override config on the command line
-flwr run . local-simulation --stream \
+# name the connection explicitly and override the run-config
+flwr run . local-sim --stream \
   --federation-config "num-supernodes=5" \
   --run-config 'dataset="child" num-clients=5 num-samples=6000 partition-scheme="unequal"'
 ```
 
-This saves `dag_final.npy` + `test.npy` to the project root and prints the final
-metric block (MetricsDAG).
+`num-supernodes` **must equal** `num-clients`. If the named connection does not
+exist in `~/.flwr/config.toml`, Flower aborts with
+`SuperLink connection '<name>' not found`.
+
+This saves `dag_final.npy` + `test.npy` (plus `timing_clients.csv` /
+`timing_summary.json`) to `output-dir` — the project root by default — and
+prints the final metric block (MetricsDAG) and the timing table.
 
 > **Windows PowerShell:** set `$env:PYTHONUTF8 = "1"` before `flwr run` to avoid
 > `UnicodeEncodeError` on Flower's rich output. The runner does this for you.
@@ -127,7 +171,49 @@ python scripts/visualize_dag.py --dag dag_final.npy --test test.npy --dataset ch
 ```
 
 Panels: estimated-DAG heatmap, estimated graph, estimated-vs-truth comparison
-(TP/FP/FN), true-DAG heatmap, true graph, and a metrics table.
+(TP/FP/FN), true-DAG heatmap, true graph, and a metrics table. With `--id` the
+figure lands in `models/<machine>/visualization_<id>.png`; with explicit paths
+it is written to `dag_visualization.png` in the current folder.
+
+---
+
+## Datasets
+
+| Name | Nodes / edges | Where the data comes from |
+|---|---|---|
+| `sachs` | 11 / 17 | real observational data (bnlearn), cached in `data/benchmarks/` |
+| `child` | 20 / 25 | local `child.bif` → CPD sampling, cached |
+| `alarm` | 37 / 46 | local `alarm.bif` → CPD sampling, cached |
+| `pigs` | 441 / 592 | bnlearn/bnrepository → CPD sampling (cache shipped for `n_total=30000`) |
+| `link` | 724 / 1125 | bnlearn/bnrepository → CPD sampling (cache shipped for `n_total=30000`) |
+| any other bnlearn network | — | `asia`, `insurance`, `hailfinder`, `win95pts`, `andes`, `munin`, … are accepted too; they are downloaded/parsed on first use |
+| `simulation` | `num-nodes` | Erdős–Rényi DAG + SEM (FedDAG's generator), then **discretised** into `n-bins` categories |
+
+Any `dataset` value other than `simulation` (and the empty string) is treated as
+a benchmark name — `BENCHMARK_SPECS` only lists the ones whose node/edge counts
+are validated.
+
+The disk cache is keyed by **total** sample count: `<name>_<num-samples ×
+num-clients>.npy`. Large networks are expensive to download, parse and sample,
+and doing that lazily inside the Ray workers is slow and racey, so pre-build the
+cache once:
+
+```bash
+python scripts/prepare_benchmark.py --dataset pigs link
+python scripts/prepare_benchmark.py --dataset pigs --num-samples 6000 --num-clients 5
+```
+
+On Hydra use [`hpc/prepare_benchmark.pbs`](hpc/prepare_benchmark.pbs) (note the
+internet caveat documented in its header).
+
+### Bringing your own client data
+
+Setting the `FEDERATED_DATA_PATH` environment variable makes every client load
+that single `.npy`/`.csv` file instead of generating or slicing a partition —
+benchmark names are rounded to integer codes, anything else is discretised with
+`n-bins` / `discretize-strategy`. This bypasses `partition-scheme` and
+`num-samples` entirely, so it is meant for true (non-simulated) deployments, not
+for the FedDAG comparison.
 
 ---
 
@@ -135,21 +221,33 @@ Panels: estimated-DAG heatmap, estimated graph, estimated-vs-truth comparison
 
 | Key | Default | Meaning |
 |---|---|---|
-| `dataset` | `child` | `child` \| `sachs` \| `alarm` \| `simulation` |
+| `num-server-rounds` | 2 | FedCSL is always 2 rounds |
+| `alpha` | 0.01 | G² CI-test significance |
+| `max-k` | 3 | max conditioning-set size in HITON-PC |
+| `dataset` | `child` | `child` \| `sachs` \| `alarm` \| `pigs` \| `link` \| any bnlearn name \| `simulation` |
 | `num-clients` | 5 | federated clients (= `num-supernodes`) |
 | `num-samples` | 6000 | **per-client average**; total = `num-samples × num-clients` |
 | `partition-scheme` | `unequal` | `unequal` (Eq. 11) \| `equal` |
 | `n-bins` | 2 | categories per variable when discretising `simulation` |
-| `alpha` | 0.01 | G² CI-test significance |
-| `max-k` | 3 | max conditioning-set size in HITON-PC |
+| `discretize-strategy` | `quantile` | `quantile` \| `uniform` \| `kmeans` (sklearn `KBinsDiscretizer`) |
 | `num-nodes` | 10 | nodes (only for `simulation`) |
 | `graph-degree` | 1.0 | average edges per node (only for `simulation`) |
-| `sem-type` | `linear` | SEM for `simulation` (`linear`/`mlp`/`mim`/`gp`/`gp-add`) |
+| `sem-type` | `linear` | SEM for `simulation` (`linear`/`mlp`/`mim`/`gp`/`gp-add`/`quadratic`) |
+| `nonlinear-type` | `mlp` | non-linear SEM kernel when `sem-type` is non-linear |
+| `noise-scale` / `w-min` / `w-max` | 1.0 / 0.5 / 2.0 | simulation noise and edge-weight range |
 | `data-seed` / `graph-seed` | 2022 / 42 | reproducibility |
+| `data-dir` | `""` | folder with pre-generated `client_<id>.npy` (Bechmarking-Suite); empty = generate/slice normally |
+| `output-dir` | `.` | where `dag_final.npy` / `test.npy` / timing files are written (runner overrides it with an absolute path; `FEDCSL_OUTPUT_DIR` is the env fallback) |
 | `machine` | `PC` | sub-folder under `results/` and `models/` |
+| `matlab-roots` | `""` (Windows: two R2025b roots) | comma-separated MATLAB install roots → one engine per root; empty = 1 engine per client process |
 
-`fedcsl/config.py` is the single source of defaults; `pyproject.toml` and
-`--run-config` override it.
+`fedcsl/config.py` (`GLOBAL_DEFAULTS`) is the fallback layer used when a key is
+absent from `context.run_config`; `pyproject.toml` and `--run-config` sit on top
+of it, and in a normal `flwr run` **the `pyproject.toml` values above always
+win**. The two layers currently disagree on three keys —
+`num-samples` (6000 vs 1000), `n-bins` (2 vs 4) and `graph-degree` (1.0 vs 2.0);
+the `config.py` value only surfaces for callers that build a config by hand
+(tests, `scripts/`, `bench_entrypoint.py` specs that omit the key).
 
 ---
 
@@ -164,12 +262,24 @@ After training, the final binary DAG `B_est` is compared to `B_true` with
 | TPR | higher | recall of true edges |
 | FDR / FPR | lower | wrong predictions |
 | Precision / Recall / F1 | higher | standard edge-classification |
-| G-score | higher | `max(0, TP − FP) / (TP + FN)` |
+| G-score | higher | `max(0, TP − reversed/extra) / (TP + FN)` |
 | is_dag | true | acyclicity of the result |
 
 > The original FedCSL skeleton-based metric (MATLAB baseline `SHD=3, F1=0.9167`
 > on Child) is still printed as a *legacy* line, but the comparison metric is
 > `MetricsDAG`.
+
+### Timing report
+
+Every run also prints an "F1 grid" table (fastest client first) and writes it
+next to the model:
+
+* `timing_clients.csv` — one row per client: rank, client idx, MATLAB engine
+  idx, round-1 / round-2 / total seconds. The runner moves it to
+  `results/<machine>/timing/timing_<model_id>.csv`.
+* `timing_summary.json` — per-round wall time, training time, metrics/saving
+  time, total server time. The runner appends it as one row to
+  `results/<machine>/timing_summary.csv`.
 
 ---
 
@@ -199,7 +309,7 @@ for k in range(5):
 
 > **Caveat (simulation only):** FedDAG trains on the continuous SEM data; FedCSL
 > trains on the *discretised* version of the same samples (it cannot consume
-> continuous data). On the discrete benchmarks (`sachs`/`child`/`alarm`) both
+> continuous data). On the discrete benchmarks (`sachs`/`child`/`alarm`/…) both
 > see exactly the same data.
 
 ---
@@ -227,7 +337,10 @@ orchestrator):
 - Translates the generic `spec.json` into FedCSL's run-config and reuses the
   **real** `scripts/run_experiments.py` internals (the Ray/MATLAB engine-pool
   sizing, `_run_config_str`, `compute_metrics_from_npy`, `MetricsDAG`) — so the
-  numbers are identical to a manual FedCSL run.
+  numbers are identical to a manual FedCSL run. `extra` keys of the spec carry
+  the FedCSL-only knobs (`alpha`, `max-k`, `n-bins`, `matlab-roots`,
+  `max-parallel-clients`); a spec with a non-null `strategy` is reported as
+  `skipped`, since FedCSL has no strategy variants.
 - Writes the metrics into a **per-run `output-dir`** (not the shared repo root),
   so several concurrent runs on the same repo copy don't clobber each other's
   `dag_final.npy` — this is what makes the Hydra job pool safe.
@@ -241,6 +354,23 @@ module and isolate each job's Flower SuperLink port (the fix for the
 cross-job `No module named 'matlab'` collision). Adding FedCSL to the benchmark
 is a **single entry** in the orchestrator's `configs/algorithms.yaml`; see
 Bechmarking-Suite's `docs/adding_a_new_algorithm.md`.
+
+### Standalone HPC jobs (VUB Hydra)
+
+Independently of the orchestrator, `hpc/` also carries the repo's own SLURM
+scripts (the `.pbs` extension is the group's convention):
+
+| File | Purpose |
+|---|---|
+| [`hpc/setup_hydra.pbs`](hpc/setup_hydra.pbs) | one-time env creation (incl. the MATLAB Engine API from the cluster module) |
+| [`hpc/hydra_env.pbs`](hpc/hydra_env.pbs) | common environment, `source`d by the other jobs — never submitted directly |
+| [`hpc/hydra_job.pbs`](hpc/hydra_job.pbs) | run one config (`DATASET`/`NUM_CLIENTS`) or an `EXP_RANGE` batch from a CSV |
+| [`hpc/prepare_benchmark.pbs`](hpc/prepare_benchmark.pbs) | pre-build the large-benchmark caches |
+
+```bash
+sbatch --export=ALL,DATASET="sachs",NUM_CLIENTS="5" hpc/hydra_job.pbs
+sbatch --export=ALL,EXP_RANGE="1-5",INPUT_CSV="results/PC/experiments.csv" hpc/hydra_job.pbs
+```
 
 ---
 
@@ -275,9 +405,9 @@ read without surprises.
 | 2 | Aggregation does not add an explicit global-acyclicity repair step. | A post-aggregation **cycle-breaking** pass (`_force_dag_by_cycle_breaking`) removes the weakest (lowest weighted-support) directed edge in each remaining cycle so the output is guaranteed acyclic (`is_dag = True`). | The honest comparison reports `MetricsDAG` over a strict DAG; without this a residual cycle could leak through. |
 | 3 | Discrete benchmark datasets only. | Same discrete benchmarks **plus** an optional `simulation` path that **discretises** the continuous SEM output per-variable (`n-bins`, quantile) before HITON-PC. | Lets FedCSL run on the *same* generator FedDAG uses; FedCSL cannot consume continuous data (documented caveat above). |
 | 4 | Evaluation: skeleton-based SHD + F1 (Guo et al. convention). | Reports **`MetricsDAG`** (SHD/TPR/FDR/FPR/F1/G-score, identical code to FedDAG); the original skeleton SHD/F1 is kept only as a *legacy* printout. | Single, shared metric so FedCSL and FedDAG numbers are directly comparable. |
-| 5 | Benchmarks Child(20), Insurance(27), Alarm(37), Pigs(441), Gene(801). | Only `sachs`(11) / `child`(20) / `alarm`(37) ship here. | Limited to the datasets shared with the FedDAG harness; high-dimensional ones are out of scope for this port. |
+| 5 | Benchmarks Child(20), Insurance(27), Alarm(37), Pigs(441), Gene(801). | `sachs`(11) / `child`(20) / `alarm`(37) ship with data caches, `pigs`(441) / `link`(724) ship with pre-generated ones, and any other bnlearn network (`insurance`, …) is loaded on demand. Only the first three are shared with the FedDAG harness. | The comparison set is the FedDAG-shared one; the large networks exist for scalability runs, not for the head-to-head. |
 | 6 | `n` is the fixed **total** sample size (paper uses `n = 5000`). | `num-samples` is the **per-client average**; total = `num-samples × num-clients`. | Config framing that keeps equal-vs-unequal runs at the same overall data budget. |
-| 7 | Algorithm described framework-agnostically; one CSL engine. | Realised as a Flower `ServerApp`/`ClientApp`, with a **MATLAB engine pool** (`MatlabEnginePool`, round-robin per client) so multiple licences/installs run clients in parallel. | Pure infrastructure; does not change the math, only wall-clock time. |
+| 7 | Algorithm described framework-agnostically; one CSL engine. | Realised as a Flower `ServerApp`/`ClientApp`, with one MATLAB engine per client process (`MatlabEnginePool`, round-robin) and Ray sized so `--max-parallel-clients` clients run concurrently. | Pure infrastructure; does not change the math, only wall-clock time. |
 
 > The deviations are intentionally small and local. Items **1–2** are the only
 > ones that can change the *output graph* (and only on edge ties / residual
@@ -288,8 +418,16 @@ read without surprises.
 ## Tests
 
 ```bash
-python -m pytest tests/ -q     # partition sizes, discretisation, MetricsDAG wiring
+# pure-Python suite: partition sizes, discretisation, MetricsDAG wiring
+python -m pytest tests/test_partition.py tests/test_metrics.py -q
 ```
+
+`tests/test_bridge.py` and `tests/smoke_test_engine.py` are **MATLAB-only**
+scripts, not pytest cases: the first imports `fedcsl.matlab_bridge` at module
+level (so a plain `pytest tests/` aborts collection without the engine) and
+expects a `dataset/Child_5000samples.txt` that is not shipped. Same for
+[`fedcsl_centralized.py`](fedcsl_centralized.py), the single-process reference
+that predates the shared data harness.
 
 ---
 
@@ -297,22 +435,27 @@ python -m pytest tests/ -q     # partition sizes, discretisation, MetricsDAG wir
 
 ```
 FedCSL-Flower/
-├── data/benchmarks/          # cached sachs/child/alarm DAGs + data (shared with FedDAG)
+├── data/benchmarks/          # cached benchmark DAGs + data (shared with FedDAG)
 ├── fedcsl/                   # the Flower app + shared harness
 │   ├── client_app.py         # HITON-PC (R1) + hill-climbing (R2) via MATLAB
-│   ├── server_app.py         # 2-round strategy + get_true_dag + MetricsDAG + save
+│   ├── server_app.py         # 2-round strategy + get_true_dag + MetricsDAG + save + timing
 │   ├── task.py               # server-side aggregation (skeleton + orientation)
-│   ├── config.py             # single source of defaults
-│   ├── matlab_bridge.py      # MATLAB Engine wrapper (HITON-PC / weight / hill-climb)
+│   ├── config.py             # GLOBAL_DEFAULTS fallback layer
+│   ├── matlab_bridge.py      # MATLAB Engine wrapper + engine pool
 │   ├── datasets/             # benchmarks.py, simulation.py, partition.py (+ discretise)
 │   ├── evaluation.py         # MetricsDAG  (vendored from FedDAG)
 │   └── metrics.py            # compute_h / is_dag  (vendored from FedDAG)
 ├── scripts/
 │   ├── run_experiments.py    # runner: CSV + ids + flwr run + metrics-from-npy + viz
+│   ├── prepare_benchmark.py  # pre-build DAG/data caches for large benchmarks
 │   └── visualize_dag.py      # binary-DAG dashboard
 ├── com_func/                 # MATLAB kernels (HITON-PC, BDeu, hill-climbing, …)
-├── results/<machine>/        # generated: results.csv + experiments.csv
+├── bench_entrypoint.py       # Bechmarking-Suite contract (run / resources)
+├── hpc/                      # Hydra/SLURM setup, jobs and env_setup.sh
+├── tests/                    # pytest (pure Python) + MATLAB-only scripts
+├── results/<machine>/        # generated: results.csv, experiments.csv, timing_summary.csv, timing/
 ├── models/<machine>/         # generated: dag_<id>.npy, test_<id>.npy, visualization_<id>.png
-├── fedcsl_centralized.py     # single-process reference (legacy, Child txt)
+├── FedCSL.m                  # original MATLAB driver (reference)
+├── fedcsl_centralized.py     # single-process reference (legacy, needs the Child txt)
 └── pyproject.toml
 ```
