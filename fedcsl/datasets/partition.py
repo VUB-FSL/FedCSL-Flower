@@ -136,6 +136,24 @@ def load_partition(
     final discretisation step.
     """
     dataset = str(run_config.get("dataset", "child")).lower()
+    
+    # Added support for loading local client data
+    local_env_path = os.environ.get("FEDERATED_DATA_PATH")
+    if local_env_path:
+        if not os.path.exists(local_env_path):
+            raise FileNotFoundError(f"FEDERATED_DATA_PATH '{local_env_path}' not found.")
+        if local_env_path.endswith('.csv'):
+            import pandas as pd
+            X = pd.read_csv(local_env_path).values.astype(np.float32)
+        else:
+            X = np.load(local_env_path).astype(np.float32)
+            
+        if is_benchmark_name_safe(dataset):
+            return np.rint(X).astype(np.int64)
+            
+        n_bins = int(run_config.get("n-bins", 4))
+        disc_strategy = str(run_config.get("discretize-strategy", "quantile"))
+        return discretize(X, n_bins=n_bins, strategy=disc_strategy)
 
     data_dir = run_config.get("data-dir")
     if data_dir:
