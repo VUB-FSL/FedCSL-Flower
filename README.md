@@ -1,4 +1,4 @@
-# FedCSL — Federated Causal Structure Learning with Flower (+ MATLAB)
+# FedCSL-Flower — Federated Causal Structure Learning with Flower (+ MATLAB)
 
 FedCSL learns the structure of a causal DAG from **discrete/categorical** data
 distributed across clients, without sharing raw data. It is a **2-round**
