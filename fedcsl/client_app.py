@@ -39,6 +39,8 @@ from fedcsl.config import resolve_run_config
 from fedcsl.datasets import load_partition
 from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
 
+from fedcsl import fixture_log
+
 # ── per-process MATLAB engine pool (1 engine per account/license) ────────────
 _pool: MatlabEnginePool | None = None
 
@@ -139,6 +141,7 @@ def _train_round1(
 
     t0 = time.time()
     pvals_all = []
+    pvals_per_var = []  # full p-value vector of each variable (fixture only)
     cn_mask   = np.zeros((n_vars, n_vars), dtype=np.float32)
 
     for i in range(n_vars):
@@ -146,9 +149,17 @@ def _train_round1(
         for nb in pc_i:
             cn_mask[i, nb] = 1.0
         pvals_all.extend(pvals_i[i:].tolist())
+        pvals_per_var.append(pvals_i)
 
     w_k = bridge.calculate_weight(np.array(pvals_all), alpha)
     t_round = time.time() - t0
+
+
+    # saving point written in a separate file
+    fixture_log.save(1, client_idx, dataset=dataset, alpha=alpha, max_k=max_k,
+                     cn_mask=cn_mask, pvals=np.vstack(pvals_per_var), weight=w_k)
+    #
+
     print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s (engine={bridge.label})")
 
     arrays  = ArrayRecord([cn_mask.flatten()])
@@ -174,6 +185,11 @@ def _train_round2(msg, bridge, dataset, n_vars, client_idx):
     t0 = time.time()
     A_k = bridge.hill_climb(dataset, skeleton)
     t_round = time.time() - t0
+
+
+    # saving point written in a separate file
+    fixture_log.save(2, client_idx, dataset=dataset, skeleton=skeleton, A_k=A_k)
+    #
 
     print(f"  [Client {client_idx}] R2 done - {int(A_k.sum())} edges time={t_round:.2f}s (engine={bridge.label})")
 
