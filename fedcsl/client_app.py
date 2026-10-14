@@ -39,6 +39,9 @@ from fedcsl.config import resolve_run_config
 from fedcsl.datasets import load_partition
 from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
 
+from fedcsl.csl.hiton_pc import hiton_pc
+from fedcsl.csl.calculate_weight import calculate_weight
+
 # ── per-process MATLAB engine pool (1 engine per account/license) ────────────
 _pool: MatlabEnginePool | None = None
 
@@ -119,44 +122,95 @@ def train(msg: Message, context: Context) -> Message:
     print(f"  [Client {client_idx}] using MATLAB {bridge.label} (pid={bridge.pid})")
 
     if server_round == 1:
-        return _train_round1(msg, bridge, dataset, alpha, max_k, n_vars, client_idx)
+        # return _train_round1(msg, bridge, dataset, alpha, max_k, n_vars, client_idx)
+
+        #New Call
+        return _train_round1(msg, dataset, alpha, max_k, n_vars, client_idx)
     else:
         return _train_round2(msg, bridge, dataset, n_vars, client_idx)
 
 
+# def _train_round1(
+#     msg: Message,
+#     bridge: MatlabBridge,
+#     dataset: np.ndarray,
+#     alpha: float,
+#     max_k: int,
+#     n_vars: int,
+#     client_idx: int,
+# ) -> Message:
+#     """Step 1-1 + 1-2: HITON-PC for all variables + client weight w_k."""
+#     engine_idx = getattr(bridge, "engine_idx", 0)
+#     print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)... engine={bridge.label}")
+
+#     t0 = time.time()
+#     pvals_all = []
+#     cn_mask   = np.zeros((n_vars, n_vars), dtype=np.float32)
+
+#     for i in range(n_vars):
+#         pc_i, pvals_i = bridge.hiton_pc(dataset, i, alpha, max_k)
+#         for nb in pc_i:
+#             cn_mask[i, nb] = 1.0
+#         pvals_all.extend(pvals_i[i:].tolist())
+
+#     w_k = bridge.calculate_weight(np.array(pvals_all), alpha)
+#     t_round = time.time() - t0
+#     print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s (engine={bridge.label})")
+
+#     arrays  = ArrayRecord([cn_mask.flatten()])
+#     metrics = MetricRecord({
+#         "weight": w_k,
+#         "num-examples": float(dataset.shape[0]),
+#         "client-idx": float(client_idx),
+#         "engine-idx": float(engine_idx),
+#         "time-round-s": float(t_round),
+#     })
+#     content = RecordDict({"arrays": arrays, "metrics": metrics})
+#     return Message(content=content, reply_to=msg)
+
+
+
+#
+#-------------------------------------
+# New _train_round1 method
+#-------------------------------------
+#
+
 def _train_round1(
     msg: Message,
-    bridge: MatlabBridge,
     dataset: np.ndarray,
     alpha: float,
     max_k: int,
     n_vars: int,
     client_idx: int,
 ) -> Message:
-    """Step 1-1 + 1-2: HITON-PC for all variables + client weight w_k."""
-    engine_idx = getattr(bridge, "engine_idx", 0)
-    print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)... engine={bridge.label}")
+    """Step 1-1 + 1-2: HITON-PC for all variables + client weight w_k (pure Python)."""
+    print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)... (Python)")
+
+    # dataset is cached base-1 for MATLAB (round 2 still uses it); back to 0-based here
+    data     = dataset.astype(int) - 1
+    n_levels = data.max(axis=0) + 1          # = MATLAB's ns = max(data), per client
 
     t0 = time.time()
     pvals_all = []
     cn_mask   = np.zeros((n_vars, n_vars), dtype=np.float32)
 
     for i in range(n_vars):
-        pc_i, pvals_i = bridge.hiton_pc(dataset, i, alpha, max_k)
+        pc_i, pvals_i = hiton_pc(data, i, n_levels, alpha, max_k)
         for nb in pc_i:
             cn_mask[i, nb] = 1.0
-        pvals_all.extend(pvals_i[i:].tolist())
+        pvals_all.extend(np.asarray(pvals_i)[i:].tolist())   # each pair once, as FedCSL.m
 
-    w_k = bridge.calculate_weight(np.array(pvals_all), alpha)
+    w_k = calculate_weight(np.array(pvals_all), alpha)
     t_round = time.time() - t0
-    print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s (engine={bridge.label})")
+    print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s (Python)")
 
     arrays  = ArrayRecord([cn_mask.flatten()])
     metrics = MetricRecord({
-        "weight": w_k,
+        "weight": float(w_k),
         "num-examples": float(dataset.shape[0]),
         "client-idx": float(client_idx),
-        "engine-idx": float(engine_idx),
+        "engine-idx": -1.0,                  # no MATLAB engine in round 1
         "time-round-s": float(t_round),
     })
     content = RecordDict({"arrays": arrays, "metrics": metrics})
