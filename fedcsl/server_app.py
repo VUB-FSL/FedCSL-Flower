@@ -267,6 +267,8 @@ class FedCSLStrategy(Strategy):
         self._round_wall    = {}   # server_round -> seconds (configure_train -> aggregate_train)
         self._client_timing = {}   # server_round -> [{"client_idx", "engine_idx", "time_s"}, ...]
 
+        self._weight_by_client = {}  # client-idx -> round-1 weight
+
     def configure_train(self, server_round, arrays, config, grid):
         node_ids = list(grid.get_node_ids())
         self._round_t0[server_round] = time.time()
@@ -331,6 +333,9 @@ class FedCSLStrategy(Strategy):
             pc_k = [set(np.where(cn_mask[i] > 0.5)[0].tolist()) for i in range(self.n_vars)]
             PCs_all.append(pc_k)
             weights.append(w_k)
+
+            self._weight_by_client[int(metrics["client-idx"])] = w_k
+
             self._record_client_timing(1, metrics)
 
         W = np.array(weights)
@@ -349,20 +354,45 @@ class FedCSLStrategy(Strategy):
     def _aggregate_round2(self, replies):
         print("\n  [Server R2] Aggregating orientations...")
 
+        # As = []
+        # for result in replies:
+        #     arrays  = result.content["arrays"].to_numpy_ndarrays()
+        #     metrics = result.content["metrics"]
+        #     A_k     = arrays[0].reshape(self.n_vars, self.n_vars)
+        #     As.append(A_k)
+        #     self._record_client_timing(2, metrics)
+
+        # dag_raw = aggregate_orientations(As, self._weights)
+
+        # # Weighted support used to decide which cycle edge to remove first.
+        # edge_support = np.zeros((self.n_vars, self.n_vars), dtype=np.float32)
+        # for A_k, w_k in zip(As, self._weights):
+        #     edge_support += (A_k > 0.5).astype(np.float32) * float(w_k)
+
+
         As = []
+        ws = []   # weight of each client, in the same order as As
         for result in replies:
             arrays  = result.content["arrays"].to_numpy_ndarrays()
             metrics = result.content["metrics"]
             A_k     = arrays[0].reshape(self.n_vars, self.n_vars)
             As.append(A_k)
+            # match by client-idx: reply order can differ between rounds
+            ws.append(self._weight_by_client[int(metrics["client-idx"])])
             self._record_client_timing(2, metrics)
+        ws = np.array(ws)
 
-        dag_raw = aggregate_orientations(As, self._weights)
+        dag_raw = aggregate_orientations(As, ws)
 
         # Weighted support used to decide which cycle edge to remove first.
         edge_support = np.zeros((self.n_vars, self.n_vars), dtype=np.float32)
-        for A_k, w_k in zip(As, self._weights):
+        for A_k, w_k in zip(As, ws):
             edge_support += (A_k > 0.5).astype(np.float32) * float(w_k)
+
+
+
+
+
 
         self._dag, n_removed = _force_dag_by_cycle_breaking(dag_raw, edge_support)
         final_edges = int(self._dag.sum())
