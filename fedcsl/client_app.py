@@ -1,4 +1,4 @@
-"""fedcsl/client_app.py — FedCSL ClientApp.
+"""fedcsl/client_app.py — FedCSL ClientApp (pure Python, no MATLAB).
 
 Round 1 (@app.train, round=1):
   - Run local HITON-PC for every variable
@@ -7,19 +7,15 @@ Round 1 (@app.train, round=1):
 
 Round 2 (@app.train, round=2):
   - Receive skeleton S* from the server
-  - Run local hill-climbing with BDeu
+  - Run local hill climbing with BDeu, limited to the skeleton
   - Return A_k (local oriented DAG)
 
-Data now comes from ``fedcsl.datasets.load_partition`` (same source/partition as
-FedDAG → honest comparison). The local data are 0-based integer category codes;
-the +1 base-1 shift expected by the MATLAB engine is applied here.
+Data comes from ``fedcsl.datasets.load_partition`` (same source/partition as
+FedDAG → honest comparison) as 0-based integer category codes.
 
-The MATLAB engine is a per-process pool (``MatlabEnginePool``): with one
-account/license it behaves as before (a single shared engine, all clients
-serialized on it). With several accounts (``matlab-roots`` config, comma
-separated installation paths), each client is assigned an engine by
-round-robin (``client_idx % num_engines``), so clients on different engines
-run their MATLAB calls in parallel instead of queueing on a single one.
+The algorithm steps used to run in MATLAB (HITONPC_G2_plus, calculate_weight,
+fedcsl_orient_local); they are now the Python functions in ``fedcsl.csl``,
+checked against the MATLAB outputs (see tests/).
 """
 
 import os
@@ -30,20 +26,16 @@ import numpy as np
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
-# Project root = parent of the fedcsl/ package (where com_func/ lives for MATLAB).
+# Project root = parent of the fedcsl/ package.
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from fedcsl.config import resolve_run_config
-from fedcsl.datasets import load_partition
-from fedcsl.matlab_bridge import MatlabBridge, MatlabEnginePool
-
-from fedcsl.csl.hiton_pc import hiton_pc
 from fedcsl.csl.calculate_weight import calculate_weight
-
-# ── per-process MATLAB engine pool (1 engine per account/license) ────────────
-_pool: MatlabEnginePool | None = None
+from fedcsl.csl.hill_climb import hill_climb
+from fedcsl.csl.hiton_pc import hiton_pc
+from fedcsl.datasets import load_partition
 
 # Per-process local-data cache (avoids regenerating data every round). The key
 # includes every config field that determines the data.
@@ -53,29 +45,6 @@ _DATA_CONFIG_KEYS = (
     "graph-degree", "sem-type", "nonlinear-type", "w-min", "w-max",
     "partition-scheme", "n-bins", "discretize-strategy", "per-client-w",
 )
-
-
-def _parse_matlab_roots(raw: str | None) -> list[str] | None:
-    """'' / None -> None (1 engine, default install). 'a,b,c' -> ['a','b','c']."""
-    raw = (raw or "").strip()
-    if not raw:
-        return None
-    return [p.strip() for p in raw.split(",") if p.strip()]
-
-
-def _get_pool(cfg: dict) -> MatlabEnginePool:
-    """Build (once per process) the MATLAB engine pool from cfg['matlab-roots']."""
-    global _pool
-    if _pool is None:
-        roots = _parse_matlab_roots(cfg.get("matlab-roots"))
-        _pool = MatlabEnginePool(PROJECT_ROOT, roots)
-    return _pool
-
-
-def get_bridge(client_idx: int, cfg: dict) -> MatlabBridge:
-    """Return the MATLAB engine assigned to this client (round-robin over the pool)."""
-    pool = _get_pool(cfg)
-    return pool.get(client_idx)
 
 
 def _client_id(context: Context, num_clients_cfg: int) -> tuple[int, int]:
@@ -94,12 +63,11 @@ def _client_id(context: Context, num_clients_cfg: int) -> tuple[int, int]:
 
 
 def _get_local_data(context: Context, cfg: dict) -> tuple[np.ndarray, int, int]:
-    """Load (and cache) this client's local discrete data, base-1 for MATLAB."""
+    """Load (and cache) this client's local discrete data, 0-based int codes."""
     pid, npar = _client_id(context, int(cfg["num-clients"]))
     key = (pid, npar) + tuple(str(cfg.get(k)) for k in _DATA_CONFIG_KEYS)
     if key not in _data_cache:
-        X = load_partition(pid, npar, cfg)          # 0-based int codes
-        _data_cache[key] = X.astype(float) + 1.0    # base-1 like MATLAB
+        _data_cache[key] = np.asarray(load_partition(pid, npar, cfg), dtype=int)
     return _data_cache[key], pid, npar
 
 
@@ -118,63 +86,11 @@ def train(msg: Message, context: Context) -> Message:
 
     cfg = resolve_run_config(context.run_config)
     dataset, client_idx, _ = _get_local_data(context, cfg)
-    bridge  = get_bridge(client_idx, cfg)
-    print(f"  [Client {client_idx}] using MATLAB {bridge.label} (pid={bridge.pid})")
 
     if server_round == 1:
-        # return _train_round1(msg, bridge, dataset, alpha, max_k, n_vars, client_idx)
-
-        #New Call
         return _train_round1(msg, dataset, alpha, max_k, n_vars, client_idx)
-    else:
-        return _train_round2(msg, bridge, dataset, n_vars, client_idx)
+    return _train_round2(msg, dataset, n_vars, client_idx)
 
-
-# def _train_round1(
-#     msg: Message,
-#     bridge: MatlabBridge,
-#     dataset: np.ndarray,
-#     alpha: float,
-#     max_k: int,
-#     n_vars: int,
-#     client_idx: int,
-# ) -> Message:
-#     """Step 1-1 + 1-2: HITON-PC for all variables + client weight w_k."""
-#     engine_idx = getattr(bridge, "engine_idx", 0)
-#     print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)... engine={bridge.label}")
-
-#     t0 = time.time()
-#     pvals_all = []
-#     cn_mask   = np.zeros((n_vars, n_vars), dtype=np.float32)
-
-#     for i in range(n_vars):
-#         pc_i, pvals_i = bridge.hiton_pc(dataset, i, alpha, max_k)
-#         for nb in pc_i:
-#             cn_mask[i, nb] = 1.0
-#         pvals_all.extend(pvals_i[i:].tolist())
-
-#     w_k = bridge.calculate_weight(np.array(pvals_all), alpha)
-#     t_round = time.time() - t0
-#     print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s (engine={bridge.label})")
-
-#     arrays  = ArrayRecord([cn_mask.flatten()])
-#     metrics = MetricRecord({
-#         "weight": w_k,
-#         "num-examples": float(dataset.shape[0]),
-#         "client-idx": float(client_idx),
-#         "engine-idx": float(engine_idx),
-#         "time-round-s": float(t_round),
-#     })
-#     content = RecordDict({"arrays": arrays, "metrics": metrics})
-#     return Message(content=content, reply_to=msg)
-
-
-
-#
-#-------------------------------------
-# New _train_round1 method
-#-------------------------------------
-#
 
 def _train_round1(
     msg: Message,
@@ -184,59 +100,56 @@ def _train_round1(
     n_vars: int,
     client_idx: int,
 ) -> Message:
-    """Step 1-1 + 1-2: HITON-PC for all variables + client weight w_k (pure Python)."""
-    print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)... (Python)")
+    """Step 1-1 + 1-2: HITON-PC for all variables + client weight w_k."""
+    print(f"  [Client {client_idx}] R1 starting ({dataset.shape[0]} samples)...")
 
-    # dataset is cached base-1 for MATLAB (round 2 still uses it); back to 0-based here
-    data     = dataset.astype(int) - 1
-    n_levels = data.max(axis=0) + 1          # = MATLAB's ns = max(data), per client
+    n_levels = dataset.max(axis=0) + 1          # = MATLAB's ns = max(data), per client
 
     t0 = time.time()
     pvals_all = []
     cn_mask   = np.zeros((n_vars, n_vars), dtype=np.float32)
 
     for i in range(n_vars):
-        pc_i, pvals_i = hiton_pc(data, i, n_levels, alpha, max_k)
+        pc_i, pvals_i = hiton_pc(dataset, i, n_levels, alpha, max_k)
         for nb in pc_i:
             cn_mask[i, nb] = 1.0
         pvals_all.extend(np.asarray(pvals_i)[i:].tolist())   # each pair once, as FedCSL.m
 
     w_k = calculate_weight(np.array(pvals_all), alpha)
     t_round = time.time() - t0
-    print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s (Python)")
+    print(f"  [Client {client_idx}] R1 done - weight={w_k:.4f} time={t_round:.2f}s")
 
     arrays  = ArrayRecord([cn_mask.flatten()])
     metrics = MetricRecord({
         "weight": float(w_k),
         "num-examples": float(dataset.shape[0]),
         "client-idx": float(client_idx),
-        "engine-idx": -1.0,                  # no MATLAB engine in round 1
+        "engine-idx": -1.0,                  # no MATLAB engine any more (kept for the timing report)
         "time-round-s": float(t_round),
     })
     content = RecordDict({"arrays": arrays, "metrics": metrics})
     return Message(content=content, reply_to=msg)
 
 
-def _train_round2(msg, bridge, dataset, n_vars, client_idx):
-    """Step 3: receive skeleton S*, orient with local hill-climbing."""
+def _train_round2(msg, dataset, n_vars, client_idx):
+    """Step 3: receive skeleton S*, orient with local hill climbing."""
     skeleton_flat = msg.content["arrays"].to_numpy_ndarrays()[0]
     skeleton      = skeleton_flat.reshape(n_vars, n_vars)
-    engine_idx    = getattr(bridge, "engine_idx", 0)
 
-    print(f"  [Client {client_idx}] R2 starting... engine={bridge.label}")
+    print(f"  [Client {client_idx}] R2 starting...")
 
     t0 = time.time()
-    A_k = bridge.hill_climb(dataset, skeleton)
+    A_k = hill_climb(dataset, skeleton)
     t_round = time.time() - t0
 
-    print(f"  [Client {client_idx}] R2 done - {int(A_k.sum())} edges time={t_round:.2f}s (engine={bridge.label})")
+    print(f"  [Client {client_idx}] R2 done - {int(A_k.sum())} edges time={t_round:.2f}s")
 
     arrays  = ArrayRecord([A_k.astype(np.float32).flatten()])
     metrics = MetricRecord({
         "oriented-edges": float(A_k.sum()),
         "num-examples": float(dataset.shape[0]),
         "client-idx": float(client_idx),
-        "engine-idx": float(engine_idx),
+        "engine-idx": -1.0,
         "time-round-s": float(t_round),
     })
     content = RecordDict({"arrays": arrays, "metrics": metrics})

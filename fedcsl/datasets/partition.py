@@ -11,8 +11,7 @@ FedCSL needs **categorical** data (G^2 CI test + BDeu score), so this module:
      the pool identically.
   3. Discretises continuous simulation output into integer category codes.
 
-Output is 0-based integer codes; the +1 base-1 shift expected by the MATLAB
-engine is applied by the caller (``client_app`` via ``matlab_bridge``).
+Output is 0-based integer codes, used directly by the Python client.
 """
 
 import logging
