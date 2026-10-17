@@ -459,3 +459,59 @@ FedCSL-Flower/
 ├── fedcsl_centralized.py     # single-process reference (legacy, needs the Child txt)
 └── pyproject.toml
 ```
+
+
+
+
+## Python port (no MATLAB)
+
+FedCSL-Flower now runs fully in Python. The MATLAB functions the clients used
+were replaced by Python implementations in `fedcsl/csl/`:
+
+| MATLAB (`com_func/`)  | Python                         | Step                      |
+|-----------------------|--------------------------------|---------------------------|
+| `my_g2test.m`         | `ci_tests.py`                  | G² independence test      |
+| `HITONPC_G2_plus.m`   | `hiton_pc.py`                  | Round 1: neighbour sets   |
+| `calculate_weight.m`  | `calculate_weight.py`          | Round 1: client weight    |
+| `fedcsl_orient_local.m` (hill climbing + BDeu) | `bdeu.py`, `hill_climb.py` | Round 2: local orientation |
+
+`client_app.py` calls these directly; MATLAB is no longer started.
+The MATLAB version is kept on the `MATLAB-legacy` branch.
+
+### Verification
+
+Each function was compared with MATLAB's output on saved reference data
+("fixtures": every client's inputs and outputs from MATLAB runs on Sachs/3,
+Child/5 and Alarm/8 clients).
+
+- G² test, HITON-PC, client weight, BDeu score: identical to MATLAB
+  (scores within ~1e-11).
+- Hill climbing (greedy, with tabu search as in the original MATLAB code):
+  same moves as MATLAB until the first exact score tie. On ties, MATLAB's
+  choice depends on its floating-point rounding, so an exact match is not
+  possible. Final results with the Python version:
+
+  | Dataset | SHD | F1     |
+  |---------|-----|--------|
+  | Sachs   | 3   | 0.8235 |
+  | Child   | 1   | 0.9600 |
+  | Alarm   | 6   | 0.8989 |
+
+### Running the tests
+
+The comparison tests need the fixtures folder (not in the repo):
+
+    $env:FEDCSL_REFERENCE_DIR = "<path>\fixtures\fedcsl"
+    python -m pytest tests/ -v
+
+`test_bdeu.py` also needs MATLAB (it calls MATLAB's scorer directly);
+it is skipped otherwise.
+
+### Notes
+
+- Server fix: round-2 client weights are now matched to clients by
+  `client-idx` instead of reply order (before, weights could be swapped
+  when clients finished in a different order; this affected earlier results).
+- Benchmark data for Alarm/Child is sampled without a seed and cached in
+  `data/benchmarks/`. If a cache file is missing, it is regenerated with
+  different data.
