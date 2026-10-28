@@ -6,7 +6,7 @@ import numpy as np
 from fedcsl.csl.ci_tests import g2_test
 
 
-def hiton_pc(data, target, n_levels, alpha=0.01, max_k=3):
+def hiton_pc(data, target, n_levels, alpha=0.01, max_k=3, return_sepsets=False):
     """Find the neighbours (parents and children) of `target`.
 
     data     : (n_samples, n_vars) integer array, values 0 .. n_levels-1
@@ -28,6 +28,8 @@ def hiton_pc(data, target, n_levels, alpha=0.01, max_k=3):
     candidates = []
     dependence = np.zeros(n_vars)
     p_values = []
+
+    sepsets = {}
 
     for i in range(n_vars):
         if i != target:
@@ -63,6 +65,9 @@ def hiton_pc(data, target, n_levels, alpha=0.01, max_k=3):
                     if p > alpha: # independent given Z: X was indirect, remove it
                         pc_tmp = others # (NaN > alpha is False, so NaN keeps X)
                         x_removed = True
+                        
+                        sepsets[X] = tuple(Z)   # new: remember why X was removed
+                        
                         if X == Y:
                             y_removed = True
                         break
@@ -74,4 +79,6 @@ def hiton_pc(data, target, n_levels, alpha=0.01, max_k=3):
 
         pc = pc_tmp
 
+    if return_sepsets:
+        return pc, p_values, sepsets
     return pc, p_values
