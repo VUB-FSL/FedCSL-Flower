@@ -13,7 +13,7 @@ Paper: Ding et al. 2025, Section II.C.
          +W if (PC(u) & PC(v)) & SepSet(u, v) is empty, else -W; keep the
          edge if the total > 0.
 
-Own interpretations (the paper is not specific, document them):
+Design decisions where the paper is underspecified
   - "PC(X) and X not in the same cluster": +W if AT LEAST ONE neighbour is
     in another cluster.
   - client global skeleton: stage 2 skeleton + row of each boundary point
