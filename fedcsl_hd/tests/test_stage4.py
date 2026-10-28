@@ -129,7 +129,7 @@ def test_sachs_stages_1_to_4():
     B_true = np.load(os.path.join(folder, "true_dag.npy")) > 0
     n_vars = client_data[0].shape[1]
 
-    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2)
+    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2, clustering="pef")
     skeleton, sepsets = run_stage2(client_data, clusters)
     global_skel = run_stage3(client_data, clusters, skeleton, sepsets)
     final = run_stage4(client_data, global_skel)

@@ -233,8 +233,24 @@ def unified_clusters(all_labels, all_n_samples):
 # Offline simulation (no Flower), like run_stage2
 # ---------------------------------------------------------------------------
 
-def run_stage1(client_data, cluster_fn=pef_cluster):
-    """client_data: list of arrays (n_samples, n_vars), one per client."""
+def run_stage1(client_data, cluster_fn=pef_cluster, clustering="auto", min_vars=25):
+    """client_data: list of arrays (n_samples, n_vars), one per client.
+    clustering: "auto" (no clustering up to min_vars variables, PEF above),
+                "pef" (always PEF) or "none" (one group with all variables).
+    """
+    n_vars = client_data[0].shape[1]
+
+    # 0: choose the mode; "auto" clusters only big graphs
+    if clustering == "auto":
+        if n_vars <= min_vars:
+            clustering = "none"
+        else:
+            clustering = "pef"
+
+    # no clustering -> one group with all variables
+    if clustering == "none":
+        return [list(range(n_vars))]
+    
     # 1: each client clusters its own variables and reports its sample count
     all_labels = []
     all_n_samples = []

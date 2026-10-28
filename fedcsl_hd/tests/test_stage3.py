@@ -152,7 +152,7 @@ def test_sachs_stages_1_2_3():
     true_skel = B_true | B_true.T
     n_vars = client_data[0].shape[1]
 
-    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2)
+    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2, clustering="pef")
     skeleton, sepsets = run_stage2(client_data, clusters)
     final = run_stage3(client_data, clusters, skeleton, sepsets)
 

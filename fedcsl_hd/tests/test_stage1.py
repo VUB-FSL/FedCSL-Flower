@@ -98,7 +98,7 @@ def test_pef_small_graph_default_gives_singletons():
 def test_run_stage1_two_groups():
     rng = np.random.default_rng(0)
     client_data = [make_client(rng, 3000), make_client(rng, 4000), make_client(rng, 5000)]
-    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2)
+    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2, clustering="pef")
     check_partition(clusters, 5)
     assert clusters == [[0, 1, 2], [3, 4]]
 
@@ -114,7 +114,7 @@ def test_sachs_partition():
     client_data = [np.load(f)["dataset"].astype(int) - 1 for f in files]     # 1-based -> 0-based
     n_vars = client_data[0].shape[1]
 
-    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2)
+    clusters = run_stage1(client_data, cluster_fn=pef_cluster_k2, clustering="pef")
     print(f"\nSachs, {len(files)} clients, k_max=2: {len(clusters)} clusters {clusters}")
 
     check_partition(clusters, n_vars)
