@@ -39,6 +39,12 @@ num-server-rounds = 2       # FedCSL is always 2 rounds
 alpha             = 0.01    # significance level for the G^2 CI test
 max-k             = 3       # max conditioning-set size in HITON-PC
 
+algorithm = "fedcsl"        # fedcsl | fedcsl-hd
+clustering = "auto"     # FedCSL-HD: auto | pef | none
+min-vars   = 25         # FedCSL-HD: "auto" clusters only above this
+k-max      = 20         # FedCSL-HD: max number of clusters (PEF)
+max-sx     = 3          # FedCSL-HD: last PC level in stage 2
+
 # ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
 dataset      = "child"      # child | sachs | alarm | simulation
 num-nodes    = 10           # only used when dataset = "simulation"

@@ -22,6 +22,8 @@ import os
 import time
 from pathlib import Path
 
+from fedcsl_hd.server_app import run_fedcsl_hd_server
+
 import networkx as nx
 import numpy as np
 from flwr.app import (
@@ -189,6 +191,10 @@ def _save_timing_report(output_dir: Path, rows: list[dict], summary: dict) -> No
 def main(grid: Grid, context: Context) -> None:
     """Orchestrate FedCSL's 2 rounds."""
     cfg = resolve_run_config(context.run_config)
+
+    if str(cfg.get("algorithm", "fedcsl")) == "fedcsl-hd":
+        run_fedcsl_hd_server(grid, context)
+        return
 
     num_rounds = int(cfg.get("num-server-rounds", 2))
     alpha      = float(cfg["alpha"])

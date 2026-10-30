@@ -22,6 +22,8 @@ import os
 import sys
 import time
 
+from fedcsl_hd.client_app import train_fedcsl_hd
+
 import numpy as np
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
@@ -77,6 +79,13 @@ app = ClientApp()
 
 @app.train()
 def train(msg: Message, context: Context) -> Message:
+    cfg = resolve_run_config(context.run_config)
+
+    # FedCSL-HD: hand over before reading FedCSL's config keys (they are not sent)
+    if str(cfg.get("algorithm", "fedcsl")) == "fedcsl-hd":
+        dataset, client_idx, _ = _get_local_data(context, cfg)
+        return train_fedcsl_hd(msg, context, dataset, client_idx)
+
     # config from the server (FedCSL round protocol)
     config       = msg.content["config"]
     server_round = int(config["round"])
@@ -84,7 +93,6 @@ def train(msg: Message, context: Context) -> Message:
     max_k        = int(config["max_k"])
     n_vars       = int(config["n_vars"])
 
-    cfg = resolve_run_config(context.run_config)
     dataset, client_idx, _ = _get_local_data(context, cfg)
 
     if server_round == 1:
