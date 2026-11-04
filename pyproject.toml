@@ -44,9 +44,10 @@ clustering = "auto"     # FedCSL-HD: auto | pef | none
 min-vars   = 25         # FedCSL-HD: "auto" clusters only above this
 k-max      = 20         # FedCSL-HD: max number of clusters (PEF)
 max-sx     = 3          # FedCSL-HD: last PC level in stage 2
+clusters   = ""         # FedCSL-HD: force clusters, e.g. "0,1,2|3,4" (empty = use clustering)
 
 # ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
-dataset      = "child"      # child | sachs | alarm | simulation
+dataset      = "child"      # child | sachs | alarm | simulation | custom (data-dir + true_dag.npy)
 num-nodes    = 10           # only used when dataset = "simulation"
 graph-degree = 1.0
 graph-seed   = 42

@@ -1,5 +1,7 @@
 # fedcsl/datasets/__init__.py
 
+import os
+
 import numpy as np
 
 from .simulation import (
@@ -28,8 +30,13 @@ def get_true_dag(run_config: dict) -> np.ndarray:
 
     If dataset is 'sachs', 'child', or 'alarm', returns the benchmark DAG.
     If dataset is 'simulation' (or unspecified), generates an Erdos-Renyi graph.
+    If dataset is 'custom', loads true_dag.npy from data-dir (own hand-made graphs).
     """
     dataset = str(run_config.get("dataset", "simulation")).lower()
+
+    if dataset == "custom":
+        path = os.path.join(str(run_config.get("data-dir", "")), "true_dag.npy")
+        return np.load(path).astype(np.float32)
 
     if dataset in BENCHMARKS:
         return get_benchmark_dag(dataset)

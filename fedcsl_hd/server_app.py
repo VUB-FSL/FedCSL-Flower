@@ -51,6 +51,11 @@ def run_fedcsl_hd_server(grid, context):
         else:
             clustering = "pef"
 
+    # optional: force the clusters (experiments), e.g. clusters = "0,1,2|3,4" -> no stage 1
+    forced_clusters = _parse_clusters(str(cfg.get("clusters", "")))
+    if forced_clusters is not None:
+        clustering = "fixed"
+
     strategy = FedCSLHDStrategy(
         n_vars=n_vars,
         clustering=clustering,
@@ -58,6 +63,7 @@ def run_fedcsl_hd_server(grid, context):
         alpha=float(cfg["alpha"]),
         max_sx=int(cfg.get("max-sx", 3)),
         max_k=int(cfg["max-k"]),
+        forced_clusters=forced_clusters,
     )
     print(f"[FedCSL-HD] dataset={cfg.get('dataset')} n_vars={n_vars} clients={cfg.get('num-clients')} "
           f"clustering={clustering} rounds={len(strategy.stages)}")
@@ -77,6 +83,19 @@ def run_fedcsl_hd_server(grid, context):
     print("=" * 60)
 
     _save_and_report(strategy.dag, B_true, cfg, elapsed)
+
+
+def _parse_clusters(text):
+    """'0,1,2|3,4' -> [[0, 1, 2], [3, 4]]; empty text -> None (no forced clusters)."""
+    if text.strip() == "":
+        return None
+    clusters = []
+    for group in text.split("|"):
+        cluster = []
+        for v in group.split(","):
+            cluster.append(int(v))
+        clusters.append(cluster)
+    return clusters
 
 
 def _output_dir(cfg):
@@ -136,7 +155,7 @@ def _report_skeleton(name, skel, B_true):
 class FedCSLHDStrategy(Strategy):
     """One round per stage; the stage is sent to the clients in the config."""
 
-    def __init__(self, n_vars, clustering, k_max, alpha, max_sx, max_k):
+    def __init__(self, n_vars, clustering, k_max, alpha, max_sx, max_k, forced_clusters=None):
         super().__init__()
         self.n_vars = n_vars
         self.k_max = k_max
@@ -157,6 +176,8 @@ class FedCSLHDStrategy(Strategy):
         # results that later rounds build on
         if clustering == "pef":
             self.clusters = None                      # set after stage 1
+        elif clustering == "fixed":
+            self.clusters = forced_clusters           # forced from the config (experiments)
         else:
             self.clusters = [list(range(n_vars))]     # no clustering: one group
         self.skeleton = None                          # stage 2 skeleton

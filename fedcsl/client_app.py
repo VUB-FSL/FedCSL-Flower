@@ -46,6 +46,7 @@ _DATA_CONFIG_KEYS = (
     "dataset", "num-nodes", "num-samples", "data-seed", "graph-seed",
     "graph-degree", "sem-type", "nonlinear-type", "w-min", "w-max",
     "partition-scheme", "n-bins", "discretize-strategy", "per-client-w",
+    "data-dir",
 )
 
 

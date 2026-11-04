@@ -106,7 +106,8 @@ def _load_from_data_dir(data_dir: str, partition_id: int, dataset: str, n_bins: 
             f"Generate it first with bench/datasets/generate.py."
         )
     X = np.load(path).astype(np.float32)
-    if is_benchmark_name_safe(dataset):
+    # 'custom' = own hand-made discrete graphs: already 0-based codes, keep them as they are
+    if dataset == "custom" or is_benchmark_name_safe(dataset):
         return np.rint(X).astype(np.int64)
     return discretize(X, n_bins=n_bins, strategy=disc_strategy)
 
