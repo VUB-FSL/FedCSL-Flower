@@ -5,6 +5,9 @@
    simulated dataset (with k_max=2), and gives only singletons with the
    default k_max when there are fewer than 20 variables.
 3. Sachs (fixture clients): every variable ends up in exactly one cluster.
+4. Fast distance: fast_mutual_info_distance gives exactly the same matrix as
+   mutual_info_distance (sklearn), including its special cases, and the same
+   PEF clusters.
 
 Run (from the repo folder):
     $env:FEDCSL_REFERENCE_DIR = "C:\\...\\fixtures\\fedcsl"
@@ -17,7 +20,8 @@ import numpy as np
 import pytest
 
 from fedcsl_hd.aggregate_server import client_weight
-from fedcsl_hd.stage1 import pef_cluster, run_stage1, unified_clusters, weight_matrix
+from fedcsl_hd.stage1 import (fast_mutual_info_distance, mutual_info_distance, pef_cluster,
+                              run_stage1, unified_clusters, weight_matrix)
 
 REF_DIR = os.environ.get("FEDCSL_REFERENCE_DIR")
 
@@ -118,3 +122,46 @@ def test_sachs_partition():
     print(f"\nSachs, {len(files)} clients, k_max=2: {len(clusters)} clusters {clusters}")
 
     check_partition(clusters, n_vars)
+
+
+# ---------------------------------------------------------------------------
+# Fast distance (same result as sklearn, much faster)
+# ---------------------------------------------------------------------------
+
+def make_mixed_data(rng, n_samples):
+    """Columns that cover the tricky cases: constant, copy, dependent, gaps in codes."""
+    a = rng.integers(0, 3, n_samples)
+    b = noisy_copy(rng, a, 3)               # depends on a
+    c = a.copy()                            # identical to a
+    d = np.zeros(n_samples, dtype=int)      # constant
+    e = np.full(n_samples, 2)               # constant, other value
+    f = rng.integers(0, 4, n_samples) + 3   # codes 3..6 (gap: no 0, 1, 2)
+    g = rng.integers(0, 2, n_samples)       # independent
+    return np.column_stack([a, b, c, d, e, f, g])
+
+
+def test_fast_nmi_equals_sklearn():
+    rng = np.random.default_rng(0)
+    for n_samples in [50, 500, 3000]:
+        data = make_mixed_data(rng, n_samples)
+        old = mutual_info_distance(data)
+        new = fast_mutual_info_distance(data)
+        assert np.array_equal(old, new), f"exactly equal to sklearn ({n_samples} samples)"
+
+
+def test_fast_nmi_special_cases():
+    rng = np.random.default_rng(0)
+    D = fast_mutual_info_distance(make_mixed_data(rng, 1000))
+    assert D[0, 2] == 0.0, "identical columns -> distance 0"
+    assert D[3, 4] == 0.0, "both constant -> NMI 1 -> distance 0 (as sklearn)"
+    assert D[0, 3] == 1.0, "one constant -> NMI 0 -> distance 1 (as sklearn)"
+    assert not np.diag(D).any(), "diagonal is 0"
+    assert np.array_equal(D, D.T), "symmetric"
+
+
+def test_fast_nmi_same_clusters():
+    rng = np.random.default_rng(0)
+    data = make_client(rng, 5000)
+    labels_old = pef_cluster(data, distance_fn=mutual_info_distance, k_max=2)
+    labels_new = pef_cluster(data, distance_fn=fast_mutual_info_distance, k_max=2)
+    assert labels_old == labels_new, "same PEF clusters with both distances"

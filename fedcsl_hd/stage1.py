@@ -68,6 +68,68 @@ def mutual_info_distance(data):
     # 3: return the matrix (diagonal stays 0)
     return matrix
 
+def fast_mutual_info_distance(data):
+    """Same result as mutual_info_distance (d = 1 - NMI, sklearn's default
+    "arithmetic" normalisation), but much faster: sklearn checks its input and
+    builds a table on every call, here the per-variable work is done once and
+    each pair only needs one np.bincount.
+
+    data: int array (n_samples, n_vars) with codes >= 0.
+    """
+    n_samples, n_vars = data.shape
+    log_n = np.log(n_samples)
+
+    # 1: per variable, once: counts per category, entropy, number of distinct values
+    counts = []      # counts[v][c] = how often variable v has value c
+    entropy = []     # entropy of variable v (natural log, like sklearn)
+    n_distinct = []  # number of values that actually occur
+    for v in range(n_vars):
+        c = np.bincount(data[:, v])
+        counts.append(c)
+        nz = c[c > 0].astype(np.float64)
+        n_distinct.append(len(nz))
+        # same formula as sklearn's entropy(): -sum(p * (log(count) - log(n)))
+        entropy.append(-np.sum((nz / n_samples) * (np.log(nz) - log_n)))
+
+    # 2: every pair i < j
+    matrix = np.zeros((n_vars, n_vars))
+    for i in range(n_vars):
+        for j in range(i + 1, n_vars):
+            # special case in sklearn: both variables constant -> NMI = 1
+            if n_distinct[i] == 1 and n_distinct[j] == 1:
+                nmi = 1.0
+            # special case in sklearn: only one of them constant -> MI = 0 -> NMI = 0
+            elif n_distinct[i] == 1 or n_distinct[j] == 1:
+                nmi = 0.0
+            else:
+                # joint counts: one code per (value of i, value of j)
+                n_cat_j = len(counts[j])
+                joint = np.bincount(data[:, i] * n_cat_j + data[:, j])
+                cells = np.nonzero(joint)[0]          # cells that occur
+                n_ij = joint[cells].astype(np.float64)
+                a = cells // n_cat_j                  # value of i in each cell
+                b = cells % n_cat_j                   # value of j in each cell
+
+                # mutual information, same formula and order as sklearn's mutual_info_score
+                p_ij = n_ij / n_samples
+                outer = counts[i][a].astype(np.int64) * counts[j][b].astype(np.int64)
+                log_outer = -np.log(outer) + log_n + log_n
+                mi = p_ij * (np.log(n_ij) - log_n) + p_ij * log_outer
+                mi = np.where(np.abs(mi) < np.finfo(mi.dtype).eps, 0.0, mi)
+                mi = max(mi.sum(), 0.0)
+
+                # sklearn: mi == 0 -> NMI = 0; otherwise divide by the mean entropy
+                if mi == 0:
+                    nmi = 0.0
+                else:
+                    nmi = mi / ((entropy[i] + entropy[j]) / 2)
+
+            matrix[i, j] = 1 - nmi
+            matrix[j, i] = 1 - nmi
+
+    # diagonal stays 0
+    return matrix
+
 
 # ---------------------------------------------------------------------------
 # PEF modified hierarchical clustering (client side), Algorithm 1
@@ -82,7 +144,7 @@ def single_link_distance(cluster_a, cluster_b, D):
                 best = D[a, b]
     return best
 
-def pef_cluster(data, distance_fn=mutual_info_distance, k_max=20):
+def pef_cluster(data, distance_fn=fast_mutual_info_distance, k_max=20):
     """Return labels: list of length n_vars, labels[v] = cluster id (0..k-1)."""
     n_vars = data.shape[1]
 
