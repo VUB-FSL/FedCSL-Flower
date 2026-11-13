@@ -508,7 +508,7 @@ def interactive(machine: str):
             "algorithm": _prompt("  algorithm (fedcsl|fedcsl-hd)", "fedcsl"),
             "dataset": _prompt("  dataset (child|sachs|alarm|simulation)", "child"),
             "num-clients": int(_prompt("  num-clients", "5")),
-            "num-samples": int(_prompt("  num-samples (per-client avg)", "1000")),
+            "num-samples": int(_prompt("  num-samples (per-client avg)", "6000")),
             "partition-scheme": _prompt("  partition-scheme (unequal|equal)", "unequal"),
             "alpha": float(_prompt("  alpha", "0.01")),
             "max-k": int(_prompt("  max-k", "3")),
@@ -517,7 +517,7 @@ def interactive(machine: str):
         if cfg["dataset"] == "simulation":
             cfg["num-nodes"] = int(_prompt("  num-nodes", "10"))
             cfg["sem-type"]  = _prompt("  sem-type", "linear")
-            cfg["n-bins"]    = int(_prompt("  n-bins", "4"))
+            cfg["n-bins"]    = int(_prompt("  n-bins", "2"))
         viz = _prompt("  visualize after run? (y/n)", "y").lower().startswith("y")
         exp_id = mgr.next_exp_id()
         mgr.append_experiment(exp_id, cfg)

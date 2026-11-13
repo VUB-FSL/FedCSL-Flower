@@ -21,7 +21,7 @@ GLOBAL_DEFAULTS: dict = {
     # Dataset and DAG (same source of truth as FedDAG → honest comparison)
     "dataset":         "child",      # child | sachs | alarm | simulation
     "num-nodes":       10,           # only used when dataset == "simulation"
-    "graph-degree":    2.0,
+    "graph-degree":    1.0,
     "graph-seed":      42,
     "sem-type":        "linear",     # simulation SEM: linear | mlp | mim | gp | gp-add | quadratic
     "nonlinear-type":  "mlp",
@@ -31,10 +31,10 @@ GLOBAL_DEFAULTS: dict = {
     "data-seed":       2022,
     # Federated partition — shared with FedDAG so both see the SAME split
     "num-clients":     5,
-    "num-samples":     1000,         # per-client AVERAGE; total = num-samples * num-clients
+    "num-samples":     6000,         # per-client AVERAGE; total = num-samples * num-clients
     "partition-scheme": "unequal",   # "unequal" = split_dataset.m (paper Eq. 11) | "equal"
     # Discretisation (simulation only; benchmarks are already categorical)
-    "n-bins":          4,            # number of categories per variable
+    "n-bins":          2,            # number of categories per variable
     "discretize-strategy": "quantile",  # quantile | uniform | kmeans (sklearn KBinsDiscretizer)
     # FedCSL algorithm
     "alpha":           0.01,         # significance level for the G^2 CI test
