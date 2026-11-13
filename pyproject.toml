@@ -5,10 +5,10 @@ build-backend = "hatchling.build"
 [project]
 name = "fedcsl-flower"
 version = "2.0.0"
-description = "FedCSL: Federated Causal Structure Learning with Flower (+ MATLAB engine)"
+description = "FedCSL and FedCSL-HD: Federated Causal Structure Learning with Flower (pure Python)"
 license = "Apache-2.0"
 dependencies = [
-    # due to the Flower App Bundle being overhauled to only include certain file extensions, .m files from MATLAB would not get bundled, breaking the algorithm for Flower 1.30 and beyond
+    # Pinned: all results and tests were produced with Flower 1.29.0
     "flwr[simulation]==1.29.0",
     "numpy>=1.24.0",
     # Shared data/eval/visualisation harness (vendored from FedDAG):
@@ -19,8 +19,6 @@ dependencies = [
     "pandas>=1.3",
     "matplotlib>=3.5",
     "openpyxl>=3.1",
-    # MATLAB Engine API for Python (requires R2022b+)
-    "matlabengine",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -76,11 +74,6 @@ data-dir   = ""
 # ── Output / bookkeeping ────────────────────────────────────────────────────
 output-dir = "."            # overridden by run_experiments.py with an absolute path
 machine    = "PC"           # sub-folder under results/ and models/
-
-# ── MATLAB engine pool ───────────────────────────────────────────────────────
-# Comma-separated MATLAB install roots, one per engine. Empty = 1 shared engine
-# (default install on PATH/module). See fedcsl/matlab_bridge.py / hpc/hydra_job.pbs.
-matlab-roots = ""
 
 # ── Federation (simulation) ─────────────────────────────────────────────────
 # num-supernodes must equal num-clients. run_experiments.py overrides it via

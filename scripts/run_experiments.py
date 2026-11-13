@@ -19,7 +19,6 @@ Run:
 
 import argparse
 import csv
-import importlib
 import json
 import os
 import shutil
@@ -85,7 +84,7 @@ def _models_dir(machine: str) -> Path:
     return p
 
 
-# ── metrics from npy (no MATLAB / flwr needed — unit-testable) ────────────────
+# ── metrics from npy (no flwr needed — unit-testable) ────────────────────────
 def compute_metrics_from_npy(output_dir: str) -> dict:
     """Compute metrics from dag_final.npy + test.npy with MetricsDAG."""
     dag_p = Path(output_dir) / "dag_final.npy"
@@ -253,7 +252,7 @@ def _kill_stale_flower() -> None:
     Crucial on shared HPC nodes: Flower's 'local-simulation' reuses an already
     running SuperLink/SuperExec, so a daemon left behind by a previous job (under
     a different conda env) gets reused and loads the ClientApp in the wrong env
-    -> 'ModuleNotFoundError: matlab'. (See hpc/hydra_env.pbs, job 12653642.)
+    -> 'ModuleNotFoundError'. (See hpc/hydra_env.pbs, job 12653642.)
     """
     if sys.platform == "win32":
         for name in ("flower-superlink.exe", "flwr-simulation.exe", "raylet.exe"):
@@ -290,39 +289,8 @@ def _run_config_str(cfg: dict) -> str:
     return " ".join(parts)
 
 
-def _matlab_engine_issue() -> str | None:
-    """Return a human-readable MATLAB engine setup error, or None if OK."""
-    try:
-        import matlab.engine  # noqa: F401
-        return None
-    except Exception as exc:
-        hint = (
-            "MATLAB Engine API for Python is not importable. "
-            "Install it from your MATLAB root: "
-            "<matlabroot>/extern/engines/python (python setup.py install)."
-        )
-        try:
-            matlab_mod = importlib.import_module("matlab")
-            matlab_file = str(getattr(matlab_mod, "__file__", ""))
-            if matlab_file.lower().endswith("site-packages\\matlab.py"):
-                hint = (
-                    "Detected conflicting pip package 'matlab' at "
-                    f"{matlab_file}. Remove it with `python -m pip uninstall -y matlab`, "
-                    "then install MATLAB Engine API from your MATLAB root "
-                    "(<matlabroot>/extern/engines/python)."
-                )
-        except Exception:
-            pass
-        return f"{hint} [details: {exc}]"
-
-
 def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -> tuple[int, str, float]:
     """Run one `flwr run` with the given (hyphen-keyed) config. Returns (exit, output, elapsed)."""
-    matlab_issue = _matlab_engine_issue()
-    if matlab_issue:
-        print(f"  [ERROR] {matlab_issue}")
-        return 2, matlab_issue, 0.0
-
     _kill_stale_flower()
     num_clients = int(cfg.get("num-clients", 5))
     run_cfg = dict(cfg)
@@ -330,15 +298,12 @@ def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -
 
     # ── Ray / Flower simulation resource sizing ──────────────────────────────
     # Parallelism model (verified against Flower's RayBackend):
-    #   * Each ClientApp runs in its OWN Ray actor = its OWN OS process, and a
-    #     process starts exactly ONE MATLAB engine (matlab-roots="" -> a 1-engine
-    #     pool). So 1 concurrent client == 1 MATLAB engine == 1 license seat.
+    #   * Each ClientApp runs in its OWN Ray actor = its OWN OS process.
     #   * The actor pool size (how many clients run AT THE SAME TIME) is, per
     #     flwr/simulation/ray_transport/ray_actor.py::pool_size_from_resources,
     #         floor(init_args_num_cpus / client_resources_num_cpus)
-    #     i.e. parallelism comes from the number of concurrent actors, NOT from
-    #     a per-process engine pool. To use N MATLAB seats in parallel we must
-    #     let N actors run at once.
+    #     i.e. parallelism comes from the number of concurrent actors: to run N
+    #     clients in parallel we must let N actors run at once.
     #
     # IMPORTANT (Hydra/SLURM): os.cpu_count() reports the PHYSICAL cpu count of
     # the whole node, not the cgroup-restricted slice SLURM gave this job
@@ -353,7 +318,7 @@ def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -
         host_cpus = os.cpu_count() or 1
     host_cpus = max(1, host_cpus)
 
-    # How many clients (= engines = seats) to run concurrently. Cap by the
+    # How many clients to run concurrently. Cap by the
     # requested value, the number of clients, and host_cpus (can't run more
     # actors than CPUs Ray sees). max_parallel=None -> try to run all clients
     # in parallel.
@@ -365,12 +330,11 @@ def run_once(cfg: dict, verbose: bool = True, max_parallel: int | None = None) -
     print(f">>> Ray sizing: host_cpus={host_cpus} num_clients={num_clients} "
           f"num_parallel={num_parallel} client_cpus={client_cpus} "
           f"actor_pool≈{pool_actors} (=> up to {min(pool_actors, num_clients)} "
-          f"MATLAB engines/seats in parallel)")
+          f"clients in parallel)")
 
     fed_cfg = [
         f"num-supernodes={num_clients}",
-        # Small per-client CPU budget => many actors fit => clients run in parallel,
-        # each booting its own single MATLAB engine.
+        # Small per-client CPU budget => many actors fit => clients run in parallel.
         f"client-resources-num-cpus={client_cpus}",
         # Pin Ray's ray.init() resource view to the cgroup-restricted count.
         f"init-args-num-cpus={host_cpus}",
@@ -467,7 +431,7 @@ def _cfg_from_args(args) -> dict:
     cfg = {}
     for ck in ("dataset", "num-nodes", "num-clients", "num-samples", "partition-scheme",
                "sem-type", "n-bins", "data-seed", "graph-seed", "alpha", "max-k",
-               "num-server-rounds", "matlab-roots", "data-dir"):
+               "num-server-rounds", "data-dir"):
         v = getattr(args, ck.replace("-", "_"), None)
         if v is not None:
             cfg[ck] = v
@@ -546,15 +510,10 @@ def main():
     p.add_argument("--data-dir", help="folder with pre-generated client_<id>.npy "
                                       "(Bechmarking-Suite). partition.py loads and "
                                       "discretises them instead of regenerating the data.")
-    p.add_argument("--matlab-roots", help="comma-separated MATLAB install roots for a "
-                                           "per-process engine pool (Windows multi-account "
-                                           "only). On Hydra leave empty: parallelism comes "
-                                           "from concurrent actors via --max-parallel-clients.")
     p.add_argument("--max-parallel-clients", type=int,
-                   help="how many clients (= MATLAB engines = license seats) to run "
-                        "CONCURRENTLY. Each concurrent client is one Ray actor/process with "
-                        "one engine. Default: run all clients in parallel (capped by CPUs). "
-                        "On Hydra set this to your number of available MATLAB seats.")
+                   help="how many clients to run CONCURRENTLY. Each concurrent client is "
+                        "one Ray actor/process. Default: run all clients in parallel "
+                        "(capped by CPUs).")
     p.add_argument("--visualize", action="store_true")
     args = p.parse_args()
 

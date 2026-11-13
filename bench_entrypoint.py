@@ -4,8 +4,8 @@
 Bechmarking-Suite knows no FedCSL detail whatsoever: it just invokes this
 script with a fixed contract and reads the ``bench_result.json`` it leaves
 behind. EVERYTHING FedCSL-specific (the ``flwr run local-simulation``, the
-MATLAB engine-pool sizing, how the metrics are computed, how SLURM resources
-are estimated) lives HERE, not in the orchestrator.
+Ray sizing, how the metrics are computed, how SLURM resources are estimated)
+lives HERE, not in the orchestrator.
 
     python bench_entrypoint.py run --exp-json <spec.json> --data-dir <dir> --output-dir <dir>
         -> runs ONE configuration and writes <output-dir>/bench_result.json
@@ -40,12 +40,11 @@ import run_experiments as RE  # noqa: E402
 
 
 # ── spec.json -> FedCSL config translation (hyphen keys) ────────────────────
-def _spec_to_config(spec: dict, data_dir: str) -> tuple[dict, int | None, str | None]:
-    """Return (run-config cfg, max_parallel, matlab_roots).
+def _spec_to_config(spec: dict, data_dir: str) -> tuple[dict, int | None]:
+    """Return (run-config cfg, max_parallel).
 
-    ``max-parallel-clients`` and ``matlab-roots`` are NOT run-config keys: they
-    are invocation parameters (number of concurrent MATLAB engines /
-    installations), so they are returned separately.
+    ``max-parallel-clients`` is NOT a run-config key: it is an invocation
+    parameter (number of clients run concurrently), so it is returned separately.
     """
     extra = spec.get("extra") or {}
     cfg = {
@@ -69,12 +68,9 @@ def _spec_to_config(spec: dict, data_dir: str) -> tuple[dict, int | None, str | 
         cfg["max-k"] = extra["max-k"]
     if spec.get("num_rounds"):
         cfg["num-server-rounds"] = spec["num_rounds"]
-    matlab_roots = extra.get("matlab-roots")
-    if matlab_roots:
-        cfg["matlab-roots"] = matlab_roots
     max_parallel = extra.get("max-parallel-clients")
     cfg = {k: v for k, v in cfg.items() if v is not None}
-    return cfg, (int(max_parallel) if max_parallel else None), matlab_roots
+    return cfg, (int(max_parallel) if max_parallel else None)
 
 
 def _write_result(output_dir: str, data: dict) -> None:
@@ -87,15 +83,15 @@ def _write_result(output_dir: str, data: dict) -> None:
 def _run_flwr_isolated(cfg: dict, output_dir: str, max_parallel: int | None, superlink: str | None = None, federation: str | None = None) -> tuple[int, float]:
     """Replica of ``run_experiments.run_once`` but with ``output-dir`` = THIS
     run's unique folder (not the repo root), for concurrent isolation. Reuses
-    FedCSL's helpers so the command and the Ray/MATLAB sizing are identical to
-    a manual run."""
+    FedCSL's helpers so the command and the Ray sizing are identical to a
+    manual run."""
     _RE = RE
     num_clients = int(cfg.get("num-clients", 5))
     run_cfg = dict(cfg)
     run_cfg["output-dir"] = output_dir.replace("\\", "/")
 
-    # Ray/MATLAB sizing — IDENTICAL to run_once (one concurrent client =
-    # one Ray actor = one process = one MATLAB engine = one licence seat).
+    # Ray sizing — IDENTICAL to run_once (one concurrent client = one Ray
+    # actor = one process).
     try:
         host_cpus = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
@@ -167,14 +163,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         _write_result(args.output_dir, {"status": "skipped", "error": msg})
         return 0
 
-    # Is MATLAB available? (same check as run_once).
-    issue = RE._matlab_engine_issue() if hasattr(RE, "_matlab_engine_issue") else None
-    if issue:
-        print(f"[bench] ERROR: {issue}")
-        _write_result(args.output_dir, {"status": "error", "error": issue})
-        return 1
-
-    cfg, max_parallel, _ = _spec_to_config(spec, args.data_dir)
+    cfg, max_parallel = _spec_to_config(spec, args.data_dir)
     output_dir = str(Path(args.output_dir).resolve())
 
     if hasattr(RE, "_kill_stale_flower"):
@@ -230,15 +219,16 @@ def cmd_resources(args: argparse.Namespace) -> int:
 
     num_nodes = _graph_size(args.data_dir, spec.get("num_nodes"))
 
-    # Number of concurrent MATLAB engines/seats -- that's what decides the cpus
-    # (1 engine = 1 process = 1 cpu), not num_clients on its own. This used to
-    # live in the FedCSLAdapter.
+    # Number of clients run concurrently -- that's what decides the cpus
+    # (1 concurrent client = 1 process = 1 cpu), not num_clients on its own.
+    # NOTE: the memory/time formula below was calibrated for the old MATLAB
+    # version and is kept as a (generous) estimate; not re-tuned for Python.
     engines = int(extra.get("max-parallel-clients") or num_clients)
     cpus = _clamp(engines, 2, 16)
-    mem_gb = (3 + num_nodes / 12 + num_samples / 1500) * 1.4   # MATLAB is RAM-heavy; +40%
+    mem_gb = (3 + num_nodes / 12 + num_samples / 1500) * 1.4   # +40% margin
     parallel_factor = max(1, min(engines, num_clients))
     per_round_min = 0.5 * (1 + num_nodes / 10) * (1 + num_samples / 1500) / parallel_factor
-    minutes = (3 + per_round_min * num_rounds) * 1.5           # +3 = engine start-up; +50%
+    minutes = (3 + per_round_min * num_rounds) * 1.5           # +3 = start-up; +50% margin
     print(json.dumps({
         "cpus_per_task": int(cpus),
         "mem_per_cpu": f"{int(math.ceil(_clamp(mem_gb, 2, 8)))}G",

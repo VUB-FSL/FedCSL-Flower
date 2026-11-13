@@ -16,8 +16,6 @@ Key convention: hyphen-separated (``num-clients``), matching pyproject.toml and
 
 from __future__ import annotations
 
-import sys
-
 # ── Global defaults ──────────────────────────────────────────────────────────
 GLOBAL_DEFAULTS: dict = {
     # Dataset and DAG (same source of truth as FedDAG → honest comparison)
@@ -45,19 +43,6 @@ GLOBAL_DEFAULTS: dict = {
     # Output / bookkeeping
     "output-dir":      ".",          # overridden by run_experiments.py with an absolute path
     "machine":         "PC",         # sub-folder under results/ and models/
-    # MATLAB engine pool (multiple licences/accounts)
-    # Comma-separated list of root folders of separate MATLAB installations,
-    # one per account/licence. E.g.:
-    #   r"C:\Program Files\MATLAB\R2018a_account1,C:\Program Files\MATLAB\R2018a_account2,C:\Program Files\MATLAB\R2018a_account3"
-    # Empty = a single MATLAB_ROOT (the one on the system PATH / loaded
-    # module), and MatlabEnginePool simply opens N engines against that SAME
-    # installation (fine on Hydra: shared network licence, no need for more
-    # than one installation). Only on Windows (local PC) do we use 2 separate
-    # accounts/installations, because there licensing is per account.
-    "matlab-roots": (
-        "C:\\Program Files\\MATLAB\\R2025b_cuenta2, C:\\Program Files\\MATLAB\\R2025b"
-        if sys.platform == "win32" else ""
-    ),
 }
 
 
