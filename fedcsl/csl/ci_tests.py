@@ -1,4 +1,4 @@
-"""G² conditional independence test, ported from com_func/my_g2test.m."""
+"""G² conditional independence test, ported from my_g2test.m (Guo's original MATLAB code)."""
 import numpy as np
 from scipy.special import gammaincc
 

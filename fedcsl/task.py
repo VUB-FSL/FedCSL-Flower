@@ -1,7 +1,7 @@
 """fedcsl/task.py — server-side aggregation helpers for FedCSL.
 
 These functions implement the *Python* (server-side) half of FedCSL, identical
-to ``fedcsl_centralized.py`` and to the relevant steps of ``FedCSL.m``:
+to the relevant steps of Guo's original ``FedCSL.m``:
 
   * Steps 1-3 / 1-4 : weighted neighbour aggregation        -> aggregate_neighbors
   * build TGS                                                -> build_tgs

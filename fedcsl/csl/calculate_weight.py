@@ -1,6 +1,6 @@
 """Client weight for FedCSL round 1.
 
-Python port of com_func/calculate_weight.m (FedCSL, Guo et al.).
+Python port of calculate_weight.m (Guo's original MATLAB code for FedCSL).
 """
 import numpy as np
 

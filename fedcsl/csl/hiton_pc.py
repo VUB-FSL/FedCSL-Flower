@@ -1,4 +1,4 @@
-"""HITON-PC (neighbour search), ported from com_func/HITONPC_G2_plus.m."""
+"""HITON-PC (neighbour search), ported from HITONPC_G2_plus.m (Guo's original MATLAB code)."""
 from itertools import combinations
 
 import numpy as np

@@ -6,7 +6,7 @@ FedCSL needs **categorical** data (G^2 CI test + BDeu score), so this module:
      same benchmark pool) so FedCSL and FedDAG consume *identical* per-client
      data — for ``simulation`` that means identical *before* discretisation.
   2. Splits the data with the unequal arithmetic-progression scheme from the
-     FedCSL paper (Eq. 11 / ``com_func/split_dataset.m``). The same
+     FedCSL paper (Eq. 11 / Guo's ``split_dataset.m``). The same
      ``partition_sizes`` helper is mirrored in FedDAG so both frameworks slice
      the pool identically.
   3. Discretises continuous simulation output into integer category codes.
