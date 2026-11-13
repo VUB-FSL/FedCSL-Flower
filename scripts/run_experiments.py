@@ -14,6 +14,7 @@ What it does:
 Run:
     python scripts/run_experiments.py                      # interactive menu
     python scripts/run_experiments.py --dataset child --num-clients 5 --visualize
+    python scripts/run_experiments.py --algorithm fedcsl-hd --dataset alarm --num-clients 8
     python scripts/run_experiments.py --batch 1-5          # run exp ids from experiments.csv
 """
 
@@ -42,6 +43,7 @@ EXPERIMENTS_COLUMNS = [
     "exp_id", "dataset", "num_nodes", "num_clients", "num_samples",
     "partition_scheme", "sem_type", "n_bins", "data_seed", "graph_seed",
     "alpha", "max_k", "num_rounds", "data_dir",
+    "algorithm", "clustering", "min_vars", "k_max", "max_sx",
 ]
 RESULTS_COLUMNS = [
     "model_id", "exp_id", "timestamp",
@@ -49,6 +51,7 @@ RESULTS_COLUMNS = [
     "alpha", "max_k", "data_seed",
     "is_dag", "shd", "tpr", "fdr", "fpr", "f1", "gscore",
     "precision", "recall", "tp", "fp", "fn", "n_edges_skeleton", "elapsed_s",
+    "algorithm",
 ]
 # Timing breakdown ("F1" lap times), one row per run — separate file so it
 # never touches the existing results.csv schema above.
@@ -68,6 +71,9 @@ _KEYMAP = {
     # data-dir: lets --batch mode (CSV) propagate the pre-generated scenario,
     # just like the --data-dir flag already does for a one-off run (Bechmarking-Suite).
     "data-dir": "data_dir",
+    # algorithm choice + FedCSL-HD settings
+    "algorithm": "algorithm", "clustering": "clustering", "min-vars": "min_vars",
+    "k-max": "k_max", "max-sx": "max_sx",
 }
 
 
@@ -171,6 +177,16 @@ class CsvManager:
         if not path.exists():
             with open(path, "w", newline="", encoding="utf-8") as f:
                 csv.writer(f).writerow(cols)
+            return
+        # An existing file must have exactly these columns, otherwise new rows
+        # would end up under the wrong headers (e.g. a file from before the
+        # algorithm / FedCSL-HD columns were added).
+        with open(path, "r", newline="", encoding="utf-8") as f:
+            header = next(csv.reader(f), [])
+        if header != cols:
+            raise SystemExit(
+                f"{path} has an older column layout. Rename or move it "
+                f"(a new one will be created on the next run).")
 
     @staticmethod
     def _max_first_col(path: Path) -> int:
@@ -205,6 +221,7 @@ class CsvManager:
             "num_clients": cfg.get("num-clients"), "num_samples": cfg.get("num-samples"),
             "partition_scheme": cfg.get("partition-scheme"),
             "alpha": cfg.get("alpha"), "max_k": cfg.get("max-k"), "data_seed": cfg.get("data-seed"),
+            "algorithm": cfg.get("algorithm", GLOBAL_DEFAULTS["algorithm"]),
         }
         row.update({k: metrics.get(k, "") for k in (
             "is_dag", "shd", "tpr", "fdr", "fpr", "f1", "gscore",
@@ -414,6 +431,7 @@ def run_and_record(cfg: dict, exp_id: int, mgr: CsvManager, visualize: bool = Fa
         mgr.append_timing(model_id, exp_id, timing_summary, elapsed)
 
     print(f"\n  [OK] model_id={model_id} exp_id={exp_id} | "
+          f"algorithm={cfg.get('algorithm', GLOBAL_DEFAULTS['algorithm'])} "
           f"dataset={cfg.get('dataset')} SHD={metrics['shd']} F1={metrics['f1']:.4f} "
           f"is_dag={metrics['is_dag']} ({elapsed:.1f}s)")
 
@@ -431,11 +449,25 @@ def _cfg_from_args(args) -> dict:
     cfg = {}
     for ck in ("dataset", "num-nodes", "num-clients", "num-samples", "partition-scheme",
                "sem-type", "n-bins", "data-seed", "graph-seed", "alpha", "max-k",
-               "num-server-rounds", "data-dir"):
+               "num-server-rounds", "data-dir",
+               "algorithm", "clustering", "min-vars", "k-max", "max-sx"):
         v = getattr(args, ck.replace("-", "_"), None)
         if v is not None:
             cfg[ck] = v
     return cfg
+
+
+def _csv_value(val: str):
+    """CSV cells are text; give numbers back their type ("25" -> 25, "0.01" -> 0.01)
+    so they reach Flower with the same type as in pyproject.toml."""
+    try:
+        return int(val)
+    except ValueError:
+        pass
+    try:
+        return float(val)
+    except ValueError:
+        return val
 
 
 def _cfg_from_csv_row(row: dict) -> dict:
@@ -443,7 +475,7 @@ def _cfg_from_csv_row(row: dict) -> dict:
     cfg = {}
     for col, val in row.items():
         if col in inv and val not in (None, "", "None"):
-            cfg[inv[col]] = val
+            cfg[inv[col]] = _csv_value(val)
     return cfg
 
 
@@ -473,6 +505,7 @@ def interactive(machine: str):
             run_and_record(cfg, int(row["exp_id"]), mgr, visualize=False)
     elif choice == "2":
         cfg = {
+            "algorithm": _prompt("  algorithm (fedcsl|fedcsl-hd)", "fedcsl"),
             "dataset": _prompt("  dataset (child|sachs|alarm|simulation)", "child"),
             "num-clients": int(_prompt("  num-clients", "5")),
             "num-samples": int(_prompt("  num-samples (per-client avg)", "1000")),
@@ -495,6 +528,7 @@ def main():
     p = argparse.ArgumentParser(description="FedCSL experiment runner")
     p.add_argument("--machine", default=GLOBAL_DEFAULTS["machine"])
     p.add_argument("--batch", default=None, help="run exp_id range from experiments.csv, e.g. 1-5")
+    p.add_argument("--algorithm", choices=["fedcsl", "fedcsl-hd"])
     p.add_argument("--dataset")
     p.add_argument("--num-nodes", type=int)
     p.add_argument("--num-clients", type=int)
@@ -510,6 +544,11 @@ def main():
     p.add_argument("--data-dir", help="folder with pre-generated client_<id>.npy "
                                       "(Bechmarking-Suite). partition.py loads and "
                                       "discretises them instead of regenerating the data.")
+    # FedCSL-HD settings (ignored by FedCSL)
+    p.add_argument("--clustering", choices=["auto", "pef", "none"])
+    p.add_argument("--min-vars", type=int)
+    p.add_argument("--k-max", type=int)
+    p.add_argument("--max-sx", type=int)
     p.add_argument("--max-parallel-clients", type=int,
                    help="how many clients to run CONCURRENTLY. Each concurrent client is "
                         "one Ray actor/process. Default: run all clients in parallel "

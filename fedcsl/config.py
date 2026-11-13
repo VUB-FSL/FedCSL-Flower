@@ -40,6 +40,12 @@ GLOBAL_DEFAULTS: dict = {
     "alpha":           0.01,         # significance level for the G^2 CI test
     "max-k":           3,            # max conditioning-set size in HITON-PC
     "num-server-rounds": 2,          # FedCSL is always 2 rounds
+    # Algorithm choice + FedCSL-HD settings (same values as pyproject.toml)
+    "algorithm":       "fedcsl",     # fedcsl | fedcsl-hd
+    "clustering":      "auto",       # FedCSL-HD: auto | pef | none
+    "min-vars":        25,           # FedCSL-HD: "auto" clusters only above this
+    "k-max":           20,           # FedCSL-HD: max number of clusters (PEF)
+    "max-sx":          3,            # FedCSL-HD: last PC level in stage 2
     # Output / bookkeeping
     "output-dir":      ".",          # overridden by run_experiments.py with an absolute path
     "machine":         "PC",         # sub-folder under results/ and models/

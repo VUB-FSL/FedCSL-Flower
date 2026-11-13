@@ -66,6 +66,10 @@ def _spec_to_config(spec: dict, data_dir: str) -> tuple[dict, int | None]:
         cfg["alpha"] = extra["alpha"]
     if "max-k" in extra:
         cfg["max-k"] = extra["max-k"]
+    # Algorithm choice + FedCSL-HD settings (default: FedCSL, as in pyproject.toml)
+    for key in ("algorithm", "clustering", "min-vars", "k-max", "max-sx"):
+        if key in extra:
+            cfg[key] = extra[key]
     if spec.get("num_rounds"):
         cfg["num-server-rounds"] = spec["num_rounds"]
     max_parallel = extra.get("max-parallel-clients")
@@ -203,9 +207,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             "fp": metrics.get("fp"), "fn": metrics.get("fn"),
             "num_nodes": metrics.get("num_nodes"),
             "max_parallel_clients": max_parallel,
+            "algorithm": cfg.get("algorithm", "fedcsl"),
         },
     })
-    print(f"[bench] {status}  SHD={metrics.get('shd','?')}  F1={metrics.get('f1','?')}  ({elapsed}s)")
+    print(f"[bench] {status}  algorithm={cfg.get('algorithm', 'fedcsl')}  SHD={metrics.get('shd','?')}  F1={metrics.get('f1','?')}  ({elapsed}s)")
     return 0 if status in ("OK", "incomplete") else 1
 
 
