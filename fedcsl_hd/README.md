@@ -68,6 +68,11 @@ flwr run . --run-config "algorithm='fedcsl-hd'" --federation-config "num-superno
 flwr run . --run-config "algorithm='fedcsl-hd' dataset='alarm' num-clients=8" --federation-config "num-supernodes=8" --stream
 ```
 
+The experiment runner and the Benchmarking-Suite entry point accept the same
+choice: `python scripts/run_experiments.py --algorithm fedcsl-hd ...` (plus
+`--clustering`, `--min-vars`, `--k-max`, `--max-sx`), and `"algorithm": "fedcsl-hd"`
+in the `extra` of a `bench_entrypoint.py` spec.
+
 `num-supernodes` must equal `num-clients`. FedCSL-HD settings in `pyproject.toml`:
 `clustering`, `min-vars`, `k-max`, `max-sx` (same meaning as above), plus the
 shared `alpha` and `max-k`.
@@ -103,10 +108,51 @@ On Alarm, 7 true edges between clusters are still missing after stage 3 (see
 the known limitation below), which explains most of the gap to FedCSL. Fewer,
 larger clusters (lower `k-max`) may reduce it.
 
+**Paper setup (Pigs).** FedCSL-HD paper setting: 5000 samples, uneven split,
+3 / 5 / 8 / 12 clients, data sampled with `scripts/make_paper_data.py` (seeds
+42-46, mean [min-max]; run with `scripts/paper_child.py`):
+
+| Clients | SHD | Paper Fig. 4 (read by eye) |
+|---|---|---|
+| 3 | 1.4 [0-4] | ~5 |
+| 5 | 1.0 [0-4] | ~5 |
+| 8 | 3.4 [1-7] | ~8 |
+| 12 | 3.8 [1-7] | ~10 |
+
+F1 >= 0.99 everywhere, as in the paper. The paper's other datasets (Child10,
+Alarm10, HailFinder10, Gene) were not available.
+
+## Runtime
+
+The paper reports FedCSL-HD as faster than FedCSL (Table I). In this
+implementation it is not. Per-stage time on Pigs (seed 42, 12 clients, all
+clients in one process, so times add up over clients):
+
+| Stage | Before stage 1 speed-up | After |
+|---|---|---|
+| 1 clusters | 2155 s | 34 s |
+| 2 PC per cluster | 151 s | 117 s |
+| 3 global skeleton | 384 s | 298 s |
+| 4 orientation | 69 s | 56 s |
+| **FedCSL-HD total** | **2759 s** | **505 s** |
+| FedCSL total (same run) | 558 s | 429 s |
+
+Stage 1 was dominated by the pairwise NMI distance (one sklearn call per pair of
+variables per client); it now uses `fast_mutual_info_distance` (see below), with
+identical clusters and results. FedCSL-HD is still about 1.2x slower than
+FedCSL: stage 3 runs HITON-PC on most variables, i.e. a large part of FedCSL's
+own work. The paper mentions a "parallel strategy" but does not describe it, so
+it is not implemented. Differences between the two runs in stages 2-4 and in
+FedCSL (code unchanged) are normal timing variation of the machine.
+
 ## Implementation choices (not specified in the paper)
 
 - **Stage 1, distance:** PEF uses `1 - |correlation|` (continuous data). For
-  discrete data we use `1 - normalized mutual information`.
+  discrete data we use `1 - normalized mutual information`. It is computed by
+  `fast_mutual_info_distance`: the same formula and special cases as sklearn's
+  `normalized_mutual_info_score` (bit-identical results), but each variable's
+  entropy is computed once and each pair needs one `np.bincount`, which is about
+  50x faster. The sklearn version (`mutual_info_distance`) is kept for reference.
 - **Stage 1, small graphs:** with fewer than 20 variables, PEF's rules put every
   variable in its own cluster, so stage 2 finds no edges. Hence the `"auto"`
   mode (no clustering up to 25 variables).
@@ -130,6 +176,10 @@ Only variables with at least 2 neighbours inside their cluster are checked as
 boundary points (paper's rule). An edge between clusters that starts at a
 variable with a single neighbour in its cluster is therefore never found.
 
+Example (`scripts/structure_tests.py`): a chain A-B-C-D-E with the clusters
+forced to [A, B, C] | [D, E]. FedCSL finds the edge C-D, FedCSL-HD misses it in
+5 / 5 runs. Both have the same SHD (4), so SHD alone does not show this.
+
 ## Tests
 
 ```
@@ -140,7 +190,9 @@ python -m pytest fedcsl_hd/tests -v -s
 Without `FEDCSL_REFERENCE_DIR`, the fixture tests (Sachs, offline vs Flower) are skipped. The tests check
 each function on hand-made inputs, simulated data with known structure
 (including an edge between clusters that only stage 3 can find), and the Sachs
-benchmark through all four stages.
+benchmark through all four stages. `test_stage1.py` also checks that
+`fast_mutual_info_distance` gives exactly sklearn's values and the same clusters.
+With the fixtures: 40 passed.
 
 Result on Sachs (3 clients, default settings): 17 arrows found, all on true
 edges, 14 with the correct direction and 3 reversed, no cycle.
