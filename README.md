@@ -96,9 +96,9 @@ The runner assigns `exp_id`/`model_id`, writes `results/<machine>/results.csv`
 `models/<machine>/dag_<id>.npy` / `test_<id>.npy` and the per-client lap times
 into `results/<machine>/timing/timing_<id>.csv`, and (with `--visualize`)
 renders `models/<machine>/visualization_<id>.png`. Ids are zero-padded to 4
-digits (`dag_0001.npy`). If an existing `experiments.csv` / `results.csv` has
-an older column layout (from before the `algorithm` columns), the runner stops
-and asks you to rename or move it.
+digits (`dag_0001.npy`). An existing `experiments.csv` / `results.csv` from
+before the `algorithm` columns is upgraded automatically (new columns added at
+the end, old rows keep their values).
 
 Runner flags (all optional; anything not passed falls back to the
 `pyproject.toml` value):

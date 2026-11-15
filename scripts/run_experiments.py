@@ -178,15 +178,27 @@ class CsvManager:
             with open(path, "w", newline="", encoding="utf-8") as f:
                 csv.writer(f).writerow(cols)
             return
-        # An existing file must have exactly these columns, otherwise new rows
-        # would end up under the wrong headers (e.g. a file from before the
-        # algorithm / FedCSL-HD columns were added).
         with open(path, "r", newline="", encoding="utf-8") as f:
-            header = next(csv.reader(f), [])
-        if header != cols:
-            raise SystemExit(
-                f"{path} has an older column layout. Rename or move it "
-                f"(a new one will be created on the next run).")
+            rows = list(csv.reader(f))
+        header = rows[0] if rows else []
+        if header == cols:
+            return
+        # Older file (from before the algorithm / FedCSL-HD columns were added):
+        # the new columns were only appended at the end, so upgrade it in place:
+        # new header, and old rows get empty values in the new columns.
+        if header == cols[:len(header)]:
+            n_new = len(cols) - len(header)
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                writer.writerow(cols)
+                for row in rows[1:]:
+                    writer.writerow(row + [""] * n_new)
+            print(f"  [INFO] {path.name}: added the new columns {cols[len(header):]}")
+            return
+        # Anything else: stop, so that rows never end up under the wrong headers.
+        raise SystemExit(
+            f"{path} has an unexpected column layout. Rename or move it "
+            f"(a new one will be created on the next run).")
 
     @staticmethod
     def _max_first_col(path: Path) -> int:
