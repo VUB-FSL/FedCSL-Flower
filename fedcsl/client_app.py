@@ -23,6 +23,7 @@ import sys
 import time
 
 from fedcsl_hd.client_app import train_fedcsl_hd
+from dc_fncd.client_app import train_dc_fncd
 
 import numpy as np
 from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
@@ -86,6 +87,10 @@ def train(msg: Message, context: Context) -> Message:
     if str(cfg.get("algorithm", "fedcsl")) == "fedcsl-hd":
         dataset, client_idx, _ = _get_local_data(context, cfg)
         return train_fedcsl_hd(msg, context, dataset, client_idx)
+
+    # DC-FNCD: hand over before FedCSL loads its data (DC-FNCD reads client_k.txt itself)
+    if str(cfg.get("algorithm", "fedcsl")) == "dc-fncd":
+        return train_dc_fncd(msg, context)
 
     # config from the server (FedCSL round protocol)
     config       = msg.content["config"]

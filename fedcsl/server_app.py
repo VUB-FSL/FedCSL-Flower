@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from fedcsl_hd.server_app import run_fedcsl_hd_server
+from dc_fncd.server_app import run_dc_fncd_server
 
 import networkx as nx
 import numpy as np
@@ -194,6 +195,10 @@ def main(grid: Grid, context: Context) -> None:
 
     if str(cfg.get("algorithm", "fedcsl")) == "fedcsl-hd":
         run_fedcsl_hd_server(grid, context)
+        return
+
+    if str(cfg.get("algorithm", "fedcsl")) == "dc-fncd":
+        run_dc_fncd_server(grid, context)
         return
 
     num_rounds = int(cfg.get("num-server-rounds", 2))
