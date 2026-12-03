@@ -1,8 +1,14 @@
 """dc_fncd/server_app.py - DC-FNCD on the server side of Flower.
 
 Called from fedcsl/server_app.py when algorithm = "dc-fncd". The search itself is in
-server_search.py; here we only turn each request into one Flower round:
-send the request to every client, wait for all replies, sort them by client index.
+server_search.py; here we only turn requests into Flower rounds:
+send to every client, wait for all replies, sort them by client index.
+
+Batch mode (run-config key dc-batch):
+  "none"        : plain port, one request per round
+  "parallel-c1" : variant C1, phase 1 sends the next CI test of every variable in ONE round
+  "parallel-c2" : variant C2, as C1 with marginal tests in the plain direction
+(see server_search.py for the details)
 
 No Strategy: the number of rounds depends on the test results (hundreds of rounds),
 so a plain loop over grid.send_and_receive is simpler.
@@ -20,6 +26,8 @@ from flwr.serverapp import Grid
 
 from dc_fncd.client_app import ANM_ARRAYS, CI_ARRAYS
 from dc_fncd.server_search import DCFNCDSearch
+
+BATCH_MODES = ["none", "parallel-c1", "parallel-c2"]
 
 
 def evaluate(B_true, B_est):
@@ -49,40 +57,39 @@ def evaluate(B_true, B_est):
     return shd, f1, recall, fdr
 
 
+def _z_text(var_z):
+    """Conditioning set as text: [] -> "", [3, 1] -> "3,1" (order kept)."""
+    z_text = ""
+    for i in range(len(var_z)):
+        if i > 0:
+            z_text += ","
+        z_text += str(var_z[i])
+    return z_text
+
+
 def run_dc_fncd_server(grid: Grid, context: Context) -> None:
     cfg = context.run_config
     data_dir = str(cfg["data-dir"])
     alpha = float(cfg["dc-alpha"])
     max_k = int(cfg["max-k"])
     n_permutations = int(cfg["n-permutations"])
+    batch_mode = str(cfg.get("dc-batch", "none"))
+    if batch_mode not in BATCH_MODES:
+        raise ValueError(f"[DC-FNCD] dc-batch must be one of {BATCH_MODES}, got '{batch_mode}'")
 
     B_true = np.loadtxt(os.path.join(data_dir, "B_true.txt"), delimiter=",").astype(int)
     n_vars = B_true.shape[0]
     node_ids = list(grid.get_node_ids())
     print(f"[DC-FNCD] data-dir={data_dir} n_vars={n_vars} clients={len(node_ids)} "
-          f"alpha={alpha} L={cfg['n-frequencies']} k_nn={cfg['n-neighbors']} B={n_permutations}")
+          f"alpha={alpha} L={cfg['n-frequencies']} k_nn={cfg['n-neighbors']} B={n_permutations} "
+          f"batch={batch_mode}")
 
     round_counter = [0]
 
-    def ask_clients(request):
-        """One Flower round: send `request` to every client, return the replies sorted by client index."""
+    def send_round(config, n_arrays):
+        """One Flower round: send `config` to every client, return the replies sorted by
+        client index as (n_samples, list of arrays)."""
         round_counter[0] += 1
-        config = {"request": request["type"]}
-        if request["type"] == "ci":
-            config["x"] = int(request["x"])
-            config["y"] = int(request["y"])
-            z_text = ""
-            for i in range(len(request["z"])):
-                if i > 0:
-                    z_text += ","
-                z_text += str(request["z"][i])
-            config["z"] = z_text          # text, so an empty Z ("") is no problem
-            names = CI_ARRAYS
-        else:
-            config["cause"] = int(request["cause"])
-            config["effect"] = int(request["effect"])
-            names = ANM_ARRAYS
-
         messages = []
         for nid in node_ids:
             content = RecordDict({"config": ConfigRecord(config)})
@@ -99,10 +106,10 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
                 raise RuntimeError(f"[DC-FNCD] round {round_counter[0]}: client error: {reply.error}")
             metrics = reply.content["metrics"]
             arrays = reply.content["arrays"].to_numpy_ndarrays()
-            one = {"n_samples": int(metrics["n-samples"])}
-            for i in range(len(names)):
-                one[names[i]] = arrays[i]
-            by_client[int(metrics["client-idx"])] = one
+            if len(arrays) != n_arrays:
+                raise RuntimeError(f"[DC-FNCD] round {round_counter[0]}: {len(arrays)} arrays, "
+                                   f"expected {n_arrays}")
+            by_client[int(metrics["client-idx"])] = (int(metrics["n-samples"]), arrays)
 
         # sorted by client index: Guo adds up the clients in the order 0, 1, ..., K-1
         sorted_replies = []
@@ -110,8 +117,52 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
             sorted_replies.append(by_client[client_idx])
         return sorted_replies
 
+    def ask_clients(request):
+        """One request in one round -> one reply dict per client (sorted by client index)."""
+        if request["type"] == "ci":
+            config = {"request": "ci", "x": int(request["x"]), "y": int(request["y"]),
+                      "z": _z_text(request["z"])}   # text, so an empty Z ("") is no problem
+            names = CI_ARRAYS
+        else:
+            config = {"request": "anm", "cause": int(request["cause"]),
+                      "effect": int(request["effect"])}
+            names = ANM_ARRAYS
+
+        replies = []
+        for (n_samples, arrays) in send_round(config, len(names)):
+            one = {"n_samples": n_samples}
+            for i in range(len(names)):
+                one[names[i]] = arrays[i]
+            replies.append(one)
+        return replies
+
+    def ask_clients_many(requests):
+        """Several CI tests in ONE round (batch modes) -> per test, one reply dict per client."""
+        xs = []
+        ys = []
+        zs = []
+        for request in requests:
+            xs.append(int(request["x"]))
+            ys.append(int(request["y"]))
+            zs.append(_z_text(request["z"]))
+        config = {"request": "ci_batch", "xs": xs, "ys": ys, "zs": zs}
+
+        client_replies = send_round(config, len(requests) * len(CI_ARRAYS))
+        all_replies = []
+        for t in range(len(requests)):
+            replies = []
+            for (n_samples, arrays) in client_replies:
+                one = {"n_samples": n_samples}
+                start = t * len(CI_ARRAYS)          # test t: arrays start .. start + 7
+                for i in range(len(CI_ARRAYS)):
+                    one[CI_ARRAYS[i]] = arrays[start + i]
+                replies.append(one)
+            all_replies.append(replies)
+        return all_replies
+
     t0 = time.time()
-    search = DCFNCDSearch(ask_clients, n_vars, alpha, max_k, n_permutations)
+    search = DCFNCDSearch(ask_clients, n_vars, alpha, max_k, n_permutations,
+                          ask_clients_many=ask_clients_many, batch_mode=batch_mode)
     B_est = search.run()
     elapsed = time.time() - t0
 
@@ -122,13 +173,14 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
         "=" * 60,
         f"  data-dir      = {data_dir}",
         f"  clients       = {len(node_ids)}   variables = {n_vars}",
+        f"  batch mode    = {batch_mode}",
         f"  true edges    = {int(B_true.sum())}   learned edges = {int(B_est.sum())}",
         f"  SHD           = {shd}",
         f"  F1            = {f1:.4f}",
         f"  TPR           = {tpr:.4f}",
         f"  FDR           = {fdr:.4f}",
         f"  CI tests      = {search.n_ci_tests}",
-        f"  rounds        = {search.n_requests}",
+        f"  rounds        = {search.n_requests}   (phase 1: {search.n_requests_phase1})",
         f"  time          = {elapsed:.1f} s",
         "=" * 60,
     ]

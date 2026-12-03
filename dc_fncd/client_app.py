@@ -1,8 +1,15 @@
 """dc_fncd/client_app.py - DC-FNCD on the client side of Flower.
 
 Called from fedcsl/client_app.py when algorithm = "dc-fncd". Each message from the
-server is one request ("ci" or "anm"); the client answers with its local CF averages
-(client_stats.py). Its data never leaves the client.
+server is one request; the client answers with its local CF averages (client_stats.py).
+Its data never leaves the client.
+
+Request types:
+  "ci"       : one CI test (plain mode)
+  "anm"      : one ANM statistic
+  "ci_batch" : several CI tests in one round (batch modes "parallel-c1" / "parallel-c2").
+               The tests are answered one after the other IN THE ORDER SENT, so the
+               residual cache of this client changes in a fixed order.
 
 The client keeps its data, frequencies and residual cache between rounds in a
 module-level dict (same idea as FedCSL's _data_cache), one entry per client and run.
@@ -15,7 +22,8 @@ from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 
 from dc_fncd.client_stats import anm_statistics, ci_statistics, make_client_state
 
-# Order of the arrays in a reply (the server reads them in the same order)
+# Order of the arrays in a reply (the server reads them in the same order).
+# For "ci_batch" the reply holds these 8 arrays for test 1, then for test 2, ...
 CI_ARRAYS = ["phi_x_real", "phi_x_imag", "phi_y_real", "phi_y_imag",
              "phi_xy_real", "phi_xy_imag", "perm_xy_real", "perm_xy_imag"]
 ANM_ARRAYS = ["phi_res_real", "phi_res_imag", "phi_cause_real", "phi_cause_imag",
@@ -56,29 +64,45 @@ def train_dc_fncd(msg: Message, context: Context) -> Message:
     cfg = context.run_config
     client_idx = int(context.node_config["partition-id"])
     state = _get_state(context, client_idx)
+    n_permutations = int(cfg["n-permutations"])
+    perm_seed = int(cfg["random-state"]) + client_idx
 
     config = msg.content["config"]
     request = str(config["request"])
 
+    arrays = []
     if request == "ci":
         reply = ci_statistics(
             state,
             var_x=int(config["x"]),
             var_y=int(config["y"]),
             var_z=_parse_z(str(config["z"])),
-            n_permutations=int(cfg["n-permutations"]),
-            perm_seed=int(cfg["random-state"]) + client_idx,
+            n_permutations=n_permutations,
+            perm_seed=perm_seed,
         )
-        names = CI_ARRAYS
+        for name in CI_ARRAYS:
+            arrays.append(reply[name])
     elif request == "anm":
         reply = anm_statistics(state, cause=int(config["cause"]), effect=int(config["effect"]))
-        names = ANM_ARRAYS
+        for name in ANM_ARRAYS:
+            arrays.append(reply[name])
+    elif request == "ci_batch":
+        xs = list(config["xs"])
+        ys = list(config["ys"])
+        zs = list(config["zs"])
+        for i in range(len(xs)):
+            reply = ci_statistics(
+                state,
+                var_x=int(xs[i]),
+                var_y=int(ys[i]),
+                var_z=_parse_z(str(zs[i])),
+                n_permutations=n_permutations,
+                perm_seed=perm_seed,
+            )
+            for name in CI_ARRAYS:
+                arrays.append(reply[name])
     else:
         raise ValueError(f"unknown DC-FNCD request: {request}")
-
-    arrays = []
-    for name in names:
-        arrays.append(reply[name])
 
     metrics = MetricRecord({
         "client-idx": float(client_idx),   # the server sorts the replies by this

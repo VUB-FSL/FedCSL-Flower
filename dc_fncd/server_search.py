@@ -14,16 +14,16 @@ Follows Guo's IntegratedFederatedCausalDiscovery + PrivacyPreservingServer
 Two modes for phase 1 (run-config key dc-batch):
   "none"     : plain port, one request (= one Flower round) per CI test, targets one after
                the other, like Guo's code.
-  "parallel" : (variant C1) the per-variable searches run side by side (paper,
+  "parallel-c1" : (variant C1) the per-variable searches run side by side (paper,
                Proposition 3.12: they are "embarrassingly parallel"). Each round carries the
                next CI test of every target that is still searching. Within one target the
                tests, their order and the break rules are the same as in the plain mode
                (same code: learn_pc_steps).
-  "parallel-c2" : (variant C2) as "parallel", but a marginal test (empty Z) is always
+  "parallel-c2" : (variant C2) as "parallel-c1", but a marginal test (empty Z) is always
                computed with X = larger index, Y = smaller index, which is the direction the
                plain search (and Guo's code) uses. Reason: Guo's cache treats X-Y and Y-X as
                one test, but the test is not symmetric (different frequencies for X and Y,
-               only Y permuted); in "parallel" most marginal tests are asked the other way
+               only Y permuted); in "parallel-c1" most marginal tests are asked the other way
                round first, which changes their p-values.
 Phases 2 and 3 are the same in both modes (one request per ANM statistic).
 CI tests found in the server cache need no request.
@@ -42,9 +42,11 @@ class DCFNCDSearch:
                  ask_clients_many=None, batch_mode="none"):
         """ask_clients(request) -> sorted replies for ONE request (one round).
         ask_clients_many(requests) -> one list of sorted replies per request, all in ONE round
-        (only needed for batch_mode "parallel")."""
+        (only needed for the batch modes "parallel-c1" and "parallel-c2")."""
         self.ask_clients = ask_clients
         self.ask_clients_many = ask_clients_many
+        if batch_mode not in ("none", "parallel-c1", "parallel-c2"):
+            raise ValueError(f"batch_mode must be none, parallel-c1 or parallel-c2, got '{batch_mode}'")
         self.batch_mode = batch_mode
         self.n_vars = n_vars
         self.alpha = alpha
@@ -345,7 +347,7 @@ class DCFNCDSearch:
 
     def run(self):
         """All three phases -> direction matrix (B_est[i, j] = 1 means i -> j)."""
-        if self.batch_mode in ("parallel", "parallel-c2"):
+        if self.batch_mode in ("parallel-c1", "parallel-c2"):
             pc_results = self.phase1_parallel()
         else:
             pc_results = {}

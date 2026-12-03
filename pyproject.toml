@@ -50,6 +50,7 @@ n-frequencies  = 100    # DC-FNCD: L
 n-neighbors    = 5      # DC-FNCD: k_nn for the KNN residuals
 n-permutations = 200    # DC-FNCD: B
 random-state   = 123    # DC-FNCD: seed for the frequencies (+ client index for the permutations)
+dc-batch = "none"       # DC-FNCD batch mode: none | parallel-c1 | parallel-c2
 
 # ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
 dataset      = "child"      # child | sachs | alarm | simulation | custom (data-dir + true_dag.npy)
