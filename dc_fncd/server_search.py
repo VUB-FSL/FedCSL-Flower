@@ -1,9 +1,9 @@
 """dc_fncd/server_search.py - DC-FNCD server logic (no Flower).
 
-The server has no data. It runs the search of DC-FNCD and, every time it needs a
-statistic, calls ask_clients(request). ask_clients sends the request to every client
-and returns their replies SORTED BY CLIENT INDEX (0, 1, ..., K-1): Guo adds the clients
-up in that order, and a different order can change the last digits of a p-value.
+The server has no data. It runs the search of DC-FNCD and, every time it needs
+statistics, asks the clients. The replies of one request are SORTED BY CLIENT INDEX
+(0, 1, ..., K-1): Guo adds the clients up in that order, and a different order can
+change the last digits of a p-value.
 
 Follows Guo's IntegratedFederatedCausalDiscovery + PrivacyPreservingServer
 (Code_DC_FNCD/dc_fncd_speed.py) step by step:
@@ -11,8 +11,22 @@ Follows Guo's IntegratedFederatedCausalDiscovery + PrivacyPreservingServer
   phase 2: symmetric edges kept; an asymmetric edge is kept if max/min ANM statistic > 2
   phase 3: every edge oriented by ANM (smaller statistic = causal direction)
 
-Plain port: one request (= one Flower round) per statistic. CI tests found in the
-server cache need no request.
+Two modes for phase 1 (run-config key dc-batch):
+  "none"     : plain port, one request (= one Flower round) per CI test, targets one after
+               the other, like Guo's code.
+  "parallel" : (variant C1) the per-variable searches run side by side (paper,
+               Proposition 3.12: they are "embarrassingly parallel"). Each round carries the
+               next CI test of every target that is still searching. Within one target the
+               tests, their order and the break rules are the same as in the plain mode
+               (same code: learn_pc_steps).
+  "parallel-c2" : (variant C2) as "parallel", but a marginal test (empty Z) is always
+               computed with X = larger index, Y = smaller index, which is the direction the
+               plain search (and Guo's code) uses. Reason: Guo's cache treats X-Y and Y-X as
+               one test, but the test is not symmetric (different frequencies for X and Y,
+               only Y permuted); in "parallel" most marginal tests are asked the other way
+               round first, which changes their p-values.
+Phases 2 and 3 are the same in both modes (one request per ANM statistic).
+CI tests found in the server cache need no request.
 """
 
 from itertools import combinations
@@ -24,8 +38,14 @@ TAU = 2  # phase 2: keep an asymmetric edge if max/min ANM statistic > TAU (hard
 
 class DCFNCDSearch:
 
-    def __init__(self, ask_clients, n_vars, alpha, max_k, n_permutations):
+    def __init__(self, ask_clients, n_vars, alpha, max_k, n_permutations,
+                 ask_clients_many=None, batch_mode="none"):
+        """ask_clients(request) -> sorted replies for ONE request (one round).
+        ask_clients_many(requests) -> one list of sorted replies per request, all in ONE round
+        (only needed for batch_mode "parallel")."""
         self.ask_clients = ask_clients
+        self.ask_clients_many = ask_clients_many
+        self.batch_mode = batch_mode
         self.n_vars = n_vars
         self.alpha = alpha
         self.max_k = max_k
@@ -33,7 +53,10 @@ class DCFNCDSearch:
 
         self.ci_cache = {}      # (min(X,Y), max(X,Y), sorted Z) -> (p-value, statistic, independent)
         self.n_ci_tests = 0     # counted like Guo: cached tests included
-        self.n_requests = 0     # requests actually sent (= rounds in the plain port)
+        self.n_requests = 0     # rounds actually sent (phase 1 + phases 2 and 3)
+        self.n_requests_phase1 = 0
+        self.n_asymmetric = 0   # asymmetric edges checked in phase 2 (for the round count of variant B)
+        self.n_skeleton_edges = 0
 
     # ------------------------------------------------------------------
     # Statistics from the client replies
@@ -43,16 +66,13 @@ class DCFNCDSearch:
         self.n_requests += 1
         return self.ask_clients(request)
 
-    def ci_test(self, var_x, var_y, var_z):
-        """Federated CI test of X and Y given Z -> (p-value, statistic, independent)."""
-        # Guo's cache key: (X, Y, Z) and (Y, X, Z) are the same entry
-        z_key = tuple(sorted(var_z))
-        key = (min(var_x, var_y), max(var_x, var_y), z_key)
-        if key in self.ci_cache:
-            return self.ci_cache[key]
+    @staticmethod
+    def _ci_key(var_x, var_y, var_z):
+        """Guo's cache key: (X, Y, Z) and (Y, X, Z) are the same entry."""
+        return (min(var_x, var_y), max(var_x, var_y), tuple(sorted(var_z)))
 
-        replies = self._ask({"type": "ci", "x": var_x, "y": var_y, "z": list(var_z)})
-
+    def _ci_result(self, replies):
+        """CI test result (p-value, statistic, independent) from the sorted client replies."""
         n_total = 0
         for r in replies:
             n_total += r["n_samples"]
@@ -80,7 +100,16 @@ class DCFNCDSearch:
         perm_statistics = n_total * np.mean(np.abs(delta_perm) ** 2, axis=1)
         p_value = float((np.sum(perm_statistics >= statistic) + 1) / (self.n_permutations + 1))
 
-        result = (p_value, statistic, p_value > self.alpha)
+        return (p_value, statistic, p_value > self.alpha)
+
+    def ci_test(self, var_x, var_y, var_z):
+        """Federated CI test of X and Y given Z -> (p-value, statistic, independent).
+        One request (round) unless the test is in the cache."""
+        key = self._ci_key(var_x, var_y, var_z)
+        if key in self.ci_cache:
+            return self.ci_cache[key]
+        replies = self._ask({"type": "ci", "x": var_x, "y": var_y, "z": list(var_z)})
+        result = self._ci_result(replies)
         self.ci_cache[key] = result
         return result
 
@@ -109,8 +138,15 @@ class DCFNCDSearch:
     # Phase 1: PC set of every variable
     # ------------------------------------------------------------------
 
-    def learn_pc(self, target):
-        """PC set of `target` (Guo's _learn_pc, same order and same break rules)."""
+    def learn_pc_steps(self, target):
+        """PC set of `target` (Guo's _learn_pc, same order and same break rules), step by step.
+
+        This is a generator: every time a CI test is needed, it stops at `yield` and hands
+        out the test (X, target, Z). Whoever runs it sends back the test result with
+        .send(result) and the search continues. At the end it returns (pc, sepset).
+        Plain mode answers each test at once; parallel mode collects the tests of all
+        targets and answers them together in one round.
+        """
         cpc = []
         dep = {}
         sepset = {}
@@ -122,7 +158,7 @@ class DCFNCDSearch:
             if i == target:
                 continue
             self.n_ci_tests += 1
-            p_value, stat, independent = self.ci_test(i, target, [])
+            p_value, stat, independent = yield (i, target, [])
             if not independent:
                 cpc.append(i)
                 dep[i] = stat
@@ -152,7 +188,7 @@ class DCFNCDSearch:
                             continue
 
                         self.n_ci_tests += 1
-                        p_value, stat, independent = self.ci_test(X, target, Z)
+                        p_value, stat, independent = yield (X, target, Z)
                         if independent:
                             pc_tmp = can_pc
                             sepset[X] = Z
@@ -172,6 +208,84 @@ class DCFNCDSearch:
             pc = pc_tmp
 
         return pc, sepset
+
+    def learn_pc(self, target):
+        """Plain mode: run learn_pc_steps and answer every test at once (one round each)."""
+        steps = self.learn_pc_steps(target)
+        try:
+            test = next(steps)                      # first test
+            while True:
+                var_x, var_y, var_z = test
+                result = self.ci_test(var_x, var_y, var_z)
+                test = steps.send(result)           # answer it, get the next test
+        except StopIteration as finished:
+            return finished.value                   # (pc, sepset)
+
+    def phase1_parallel(self):
+        """Parallel mode: all targets search side by side.
+
+        Each round: every target that is still searching gets its next test. Tests already
+        in the cache are answered at once (no round). The remaining tests go to the clients
+        together in ONE round; if two targets need the same cached entry in the same round
+        (e.g. X-Y and Y-X), it is asked once, in the direction of the lower target index
+        (the target that asks it first in the plain order).
+        Returns {target: pc}.
+        """
+        steps = {}
+        next_test = {}      # target -> test it is waiting for
+        pc_results = {}
+
+        # start every search: get its first test
+        for target in range(self.n_vars):
+            steps[target] = self.learn_pc_steps(target)
+            try:
+                next_test[target] = next(steps[target])
+            except StopIteration as finished:
+                pc_results[target] = finished.value[0]
+
+        while next_test:
+            # 1. answer tests that are already in the cache, collect the others for this round
+            requests = []           # tests sent to the clients this round
+            request_keys = []       # their cache keys, same order
+            for target in sorted(next_test.keys()):
+                while target in next_test:
+                    var_x, var_y, var_z = next_test[target]
+                    key = self._ci_key(var_x, var_y, var_z)
+                    if key in self.ci_cache:
+                        try:
+                            next_test[target] = steps[target].send(self.ci_cache[key])
+                        except StopIteration as finished:
+                            pc_results[target] = finished.value[0]
+                            del next_test[target]
+                    else:
+                        if key not in request_keys:
+                            if not var_z and self.batch_mode == "parallel-c2":
+                                # marginal test in the direction the plain search computes it
+                                var_x, var_y = max(var_x, var_y), min(var_x, var_y)
+                            requests.append({"type": "ci", "x": var_x, "y": var_y, "z": list(var_z)})
+                            request_keys.append(key)
+                        break       # this target waits for this round's answer
+
+            if not requests:
+                break               # every search is finished
+
+            # 2. one round for all collected tests
+            self.n_requests += 1
+            all_replies = self.ask_clients_many(requests)
+            for i in range(len(requests)):
+                self.ci_cache[request_keys[i]] = self._ci_result(all_replies[i])
+
+            # 3. give every waiting target its answer and get its next test
+            for target in sorted(next_test.keys()):
+                var_x, var_y, var_z = next_test[target]
+                key = self._ci_key(var_x, var_y, var_z)
+                try:
+                    next_test[target] = steps[target].send(self.ci_cache[key])
+                except StopIteration as finished:
+                    pc_results[target] = finished.value[0]
+                    del next_test[target]
+
+        return pc_results
 
     # ------------------------------------------------------------------
     # Phase 2: merge the PC sets into a skeleton
@@ -196,6 +310,7 @@ class DCFNCDSearch:
         for (i, j) in symmetric:
             skeleton[i, j] = 1
             skeleton[j, i] = 1
+        self.n_asymmetric = len(asymmetric)
 
         # asymmetric edge: keep it if one direction fits clearly better (ANM)
         for (i, j) in asymmetric:
@@ -214,6 +329,7 @@ class DCFNCDSearch:
     def orient(self, skeleton):
         p = self.n_vars
         direction = np.zeros((p, p), dtype=int)
+        self.n_skeleton_edges = int(skeleton.sum() // 2)
         for i in range(p):
             for j in range(i + 1, p):
                 if skeleton[i, j] == 1:
@@ -229,10 +345,25 @@ class DCFNCDSearch:
 
     def run(self):
         """All three phases -> direction matrix (B_est[i, j] = 1 means i -> j)."""
-        pc_results = {}
-        for target in range(self.n_vars):
-            pc, _ = self.learn_pc(target)
-            pc_results[target] = pc
+        if self.batch_mode in ("parallel", "parallel-c2"):
+            pc_results = self.phase1_parallel()
+        else:
+            pc_results = {}
+            for target in range(self.n_vars):
+                pc, _ = self.learn_pc(target)
+                pc_results[target] = pc
+        self.n_requests_phase1 = self.n_requests
 
         skeleton = self.merge_skeleton(pc_results)
         return self.orient(skeleton)
+
+    def rounds_with_b(self):
+        """Rounds this run would need if phases 2 and 3 each sent all their ANM requests in
+        ONE round (variant B, computed, not run): phase-1 rounds + 1 + 1 (a phase without
+        requests needs no round)."""
+        rounds = self.n_requests_phase1
+        if self.n_asymmetric > 0:
+            rounds += 1
+        if self.n_skeleton_edges > 0:
+            rounds += 1
+        return rounds
