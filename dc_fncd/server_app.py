@@ -9,6 +9,8 @@ Batch mode (run-config key dc-batch):
   "parallel-c1" : variant C1, phase 1 sends the next CI test of every variable in ONE round
   "parallel-c2" : variant C2, as C1 with marginal tests in the plain direction
 (see server_search.py for the details)
+Run-config key dc-anm-batch (true / false): variant B, all ANM statistics of phase 2 in one
+round and all of phase 3 in one round (same numbers as one round each).
 
 No Strategy: the number of rounds depends on the test results (hundreds of rounds),
 so a plain loop over grid.send_and_receive is simpler.
@@ -76,13 +78,16 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
     batch_mode = str(cfg.get("dc-batch", "none"))
     if batch_mode not in BATCH_MODES:
         raise ValueError(f"[DC-FNCD] dc-batch must be one of {BATCH_MODES}, got '{batch_mode}'")
+    anm_batch = cfg.get("dc-anm-batch", False)
+    if not isinstance(anm_batch, bool):
+        raise ValueError(f"[DC-FNCD] dc-anm-batch must be true or false, got '{anm_batch}'")
 
     B_true = np.loadtxt(os.path.join(data_dir, "B_true.txt"), delimiter=",").astype(int)
     n_vars = B_true.shape[0]
     node_ids = list(grid.get_node_ids())
     print(f"[DC-FNCD] data-dir={data_dir} n_vars={n_vars} clients={len(node_ids)} "
           f"alpha={alpha} L={cfg['n-frequencies']} k_nn={cfg['n-neighbors']} B={n_permutations} "
-          f"batch={batch_mode}")
+          f"batch={batch_mode} anm-batch={anm_batch}")
 
     round_counter = [0]
 
@@ -137,32 +142,44 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
         return replies
 
     def ask_clients_many(requests):
-        """Several CI tests in ONE round (batch modes) -> per test, one reply dict per client."""
-        xs = []
-        ys = []
-        zs = []
-        for request in requests:
-            xs.append(int(request["x"]))
-            ys.append(int(request["y"]))
-            zs.append(_z_text(request["z"]))
-        config = {"request": "ci_batch", "xs": xs, "ys": ys, "zs": zs}
+        """Several requests of ONE type in ONE round -> per request, one reply dict per client.
+        CI tests (batch modes) or ANM statistics (dc-anm-batch)."""
+        if requests[0]["type"] == "ci":
+            xs = []
+            ys = []
+            zs = []
+            for request in requests:
+                xs.append(int(request["x"]))
+                ys.append(int(request["y"]))
+                zs.append(_z_text(request["z"]))
+            config = {"request": "ci_batch", "xs": xs, "ys": ys, "zs": zs}
+            names = CI_ARRAYS
+        else:
+            causes = []
+            effects = []
+            for request in requests:
+                causes.append(int(request["cause"]))
+                effects.append(int(request["effect"]))
+            config = {"request": "anm_batch", "causes": causes, "effects": effects}
+            names = ANM_ARRAYS
 
-        client_replies = send_round(config, len(requests) * len(CI_ARRAYS))
+        client_replies = send_round(config, len(requests) * len(names))
         all_replies = []
         for t in range(len(requests)):
             replies = []
             for (n_samples, arrays) in client_replies:
                 one = {"n_samples": n_samples}
-                start = t * len(CI_ARRAYS)          # test t: arrays start .. start + 7
-                for i in range(len(CI_ARRAYS)):
-                    one[CI_ARRAYS[i]] = arrays[start + i]
+                start = t * len(names)              # request t: arrays start .. start + len(names) - 1
+                for i in range(len(names)):
+                    one[names[i]] = arrays[start + i]
                 replies.append(one)
             all_replies.append(replies)
         return all_replies
 
     t0 = time.time()
     search = DCFNCDSearch(ask_clients, n_vars, alpha, max_k, n_permutations,
-                          ask_clients_many=ask_clients_many, batch_mode=batch_mode)
+                          ask_clients_many=ask_clients_many, batch_mode=batch_mode,
+                          anm_batch=anm_batch)
     B_est = search.run()
     elapsed = time.time() - t0
 
@@ -173,7 +190,7 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
         "=" * 60,
         f"  data-dir      = {data_dir}",
         f"  clients       = {len(node_ids)}   variables = {n_vars}",
-        f"  batch mode    = {batch_mode}",
+        f"  batch mode    = {batch_mode}   anm batch = {anm_batch}",
         f"  true edges    = {int(B_true.sum())}   learned edges = {int(B_est.sum())}",
         f"  SHD           = {shd}",
         f"  F1            = {f1:.4f}",

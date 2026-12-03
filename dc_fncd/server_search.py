@@ -25,7 +25,11 @@ Two modes for phase 1 (run-config key dc-batch):
                one test, but the test is not symmetric (different frequencies for X and Y,
                only Y permuted); in "parallel-c1" most marginal tests are asked the other way
                round first, which changes their p-values.
-Phases 2 and 3 are the same in both modes (one request per ANM statistic).
+Phases 2 and 3 (run-config key dc-anm-batch, works with every dc-batch mode):
+  false : one request (round) per ANM statistic, like Guo's code.
+  true  : (variant B) all ANM statistics of phase 2 in ONE round, then all ANM statistics
+          of phase 3 in ONE round. Gives exactly the same numbers: an ANM statistic depends
+          only on its two columns (KNN fit, no shuffling, no cache), not on the order.
 CI tests found in the server cache need no request.
 """
 
@@ -39,15 +43,16 @@ TAU = 2  # phase 2: keep an asymmetric edge if max/min ANM statistic > TAU (hard
 class DCFNCDSearch:
 
     def __init__(self, ask_clients, n_vars, alpha, max_k, n_permutations,
-                 ask_clients_many=None, batch_mode="none"):
+                 ask_clients_many=None, batch_mode="none", anm_batch=False):
         """ask_clients(request) -> sorted replies for ONE request (one round).
         ask_clients_many(requests) -> one list of sorted replies per request, all in ONE round
-        (only needed for the batch modes "parallel-c1" and "parallel-c2")."""
+        (needed for the batch modes "parallel-c1" / "parallel-c2" and for anm_batch=True)."""
         self.ask_clients = ask_clients
         self.ask_clients_many = ask_clients_many
         if batch_mode not in ("none", "parallel-c1", "parallel-c2"):
             raise ValueError(f"batch_mode must be none, parallel-c1 or parallel-c2, got '{batch_mode}'")
         self.batch_mode = batch_mode
+        self.anm_batch = anm_batch
         self.n_vars = n_vars
         self.alpha = alpha
         self.max_k = max_k
@@ -116,9 +121,27 @@ class DCFNCDSearch:
         return result
 
     def anm_statistic(self, cause, effect):
-        """Federated ANM statistic of cause -> effect (smaller = more likely causal)."""
+        """Federated ANM statistic of cause -> effect (smaller = more likely causal). One round."""
         replies = self._ask({"type": "anm", "cause": cause, "effect": effect})
+        return self._anm_result(replies)
 
+    def anm_statistics_one_round(self, pairs):
+        """Variant B: ANM statistics of all (cause, effect) pairs in ONE round -> {pair: statistic}.
+        No pairs -> no round."""
+        stats = {}
+        if not pairs:
+            return stats
+        requests = []
+        for (cause, effect) in pairs:
+            requests.append({"type": "anm", "cause": cause, "effect": effect})
+        self.n_requests += 1
+        all_replies = self.ask_clients_many(requests)
+        for i in range(len(pairs)):
+            stats[pairs[i]] = self._anm_result(all_replies[i])
+        return stats
+
+    def _anm_result(self, replies):
+        """ANM statistic from the sorted client replies (same formula as Guo)."""
         n_total = 0
         for r in replies:
             n_total += r["n_samples"]
@@ -314,10 +337,22 @@ class DCFNCDSearch:
             skeleton[j, i] = 1
         self.n_asymmetric = len(asymmetric)
 
+        # variant B: all ANM statistics of this phase in one round
+        if self.anm_batch:
+            pairs = []
+            for (i, j) in asymmetric:
+                pairs.append((i, j))
+                pairs.append((j, i))
+            stats = self.anm_statistics_one_round(pairs)
+
         # asymmetric edge: keep it if one direction fits clearly better (ANM)
         for (i, j) in asymmetric:
-            stat_ij = self.anm_statistic(i, j)
-            stat_ji = self.anm_statistic(j, i)
+            if self.anm_batch:
+                stat_ij = stats[(i, j)]
+                stat_ji = stats[(j, i)]
+            else:
+                stat_ij = self.anm_statistic(i, j)
+                stat_ji = self.anm_statistic(j, i)
             if max(stat_ij, stat_ji) > min(stat_ij, stat_ji) * TAU:
                 skeleton[i, j] = 1
                 skeleton[j, i] = 1
@@ -332,11 +367,26 @@ class DCFNCDSearch:
         p = self.n_vars
         direction = np.zeros((p, p), dtype=int)
         self.n_skeleton_edges = int(skeleton.sum() // 2)
+
+        # variant B: all ANM statistics of this phase in one round
+        if self.anm_batch:
+            pairs = []
+            for i in range(p):
+                for j in range(i + 1, p):
+                    if skeleton[i, j] == 1:
+                        pairs.append((i, j))
+                        pairs.append((j, i))
+            stats = self.anm_statistics_one_round(pairs)
+
         for i in range(p):
             for j in range(i + 1, p):
                 if skeleton[i, j] == 1:
-                    score_ij = self.anm_statistic(i, j)
-                    score_ji = self.anm_statistic(j, i)
+                    if self.anm_batch:
+                        score_ij = stats[(i, j)]
+                        score_ji = stats[(j, i)]
+                    else:
+                        score_ij = self.anm_statistic(i, j)
+                        score_ji = self.anm_statistic(j, i)
                     if score_ij <= score_ji:
                         direction[i, j] = 1
                     else:
@@ -360,9 +410,8 @@ class DCFNCDSearch:
         return self.orient(skeleton)
 
     def rounds_with_b(self):
-        """Rounds this run would need if phases 2 and 3 each sent all their ANM requests in
-        ONE round (variant B, computed, not run): phase-1 rounds + 1 + 1 (a phase without
-        requests needs no round)."""
+        """Rounds this run needs with variant B (phases 2 and 3 in one round each), also when
+        it ran without B: phase-1 rounds + 1 + 1 (a phase without requests needs no round)."""
         rounds = self.n_requests_phase1
         if self.n_asymmetric > 0:
             rounds += 1

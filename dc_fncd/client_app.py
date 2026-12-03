@@ -10,6 +10,7 @@ Request types:
   "ci_batch" : several CI tests in one round (batch modes "parallel-c1" / "parallel-c2").
                The tests are answered one after the other IN THE ORDER SENT, so the
                residual cache of this client changes in a fixed order.
+  "anm_batch": several ANM statistics in one round (dc-anm-batch = true), answered in order.
 
 The client keeps its data, frequencies and residual cache between rounds in a
 module-level dict (same idea as FedCSL's _data_cache), one entry per client and run.
@@ -24,6 +25,7 @@ from dc_fncd.client_stats import anm_statistics, ci_statistics, make_client_stat
 
 # Order of the arrays in a reply (the server reads them in the same order).
 # For "ci_batch" the reply holds these 8 arrays for test 1, then for test 2, ...
+# For "anm_batch" the same with the 6 ANM arrays.
 CI_ARRAYS = ["phi_x_real", "phi_x_imag", "phi_y_real", "phi_y_imag",
              "phi_xy_real", "phi_xy_imag", "perm_xy_real", "perm_xy_imag"]
 ANM_ARRAYS = ["phi_res_real", "phi_res_imag", "phi_cause_real", "phi_cause_imag",
@@ -100,6 +102,13 @@ def train_dc_fncd(msg: Message, context: Context) -> Message:
                 perm_seed=perm_seed,
             )
             for name in CI_ARRAYS:
+                arrays.append(reply[name])
+    elif request == "anm_batch":
+        causes = list(config["causes"])
+        effects = list(config["effects"])
+        for i in range(len(causes)):
+            reply = anm_statistics(state, cause=int(causes[i]), effect=int(effects[i]))
+            for name in ANM_ARRAYS:
                 arrays.append(reply[name])
     else:
         raise ValueError(f"unknown DC-FNCD request: {request}")
