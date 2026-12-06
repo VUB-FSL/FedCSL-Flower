@@ -52,6 +52,8 @@ n-permutations = 200    # DC-FNCD: B
 random-state   = 123    # DC-FNCD: seed for the frequencies (+ client index for the permutations)
 dc-batch = "none"       # DC-FNCD batch mode: none | parallel-c1 | parallel-c2
 dc-anm-batch = false    # true = ANM tests of phase 2 and of phase 3 in one round each (variant B)
+dc-anm-one-round = false # true = ANM of phases 2 and 3 in ONE round (variant B', needs dc-anm-batch = true)
+dc-marginal-cap = 0      # > 0 = all marginal tests first, at most this many per round (variant A); 0 = off
 
 # ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
 dataset      = "child"      # child | sachs | alarm | simulation | custom (data-dir + true_dag.npy)

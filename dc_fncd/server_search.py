@@ -30,6 +30,17 @@ Phases 2 and 3 (run-config key dc-anm-batch, works with every dc-batch mode):
   true  : (variant B) all ANM statistics of phase 2 in ONE round, then all ANM statistics
           of phase 3 in ONE round. Gives exactly the same numbers: an ANM statistic depends
           only on its two columns (KNN fit, no shuffling, no cache), not on the order.
+Extras (each its own run-config key, measured one by one):
+  dc-marginal-cap N (variant A, 0 = off): before phase 1, all marginal tests (empty Z) of
+          all variables are sent in rounds of at most N tests, in the direction the plain
+          search uses (X = larger index). Phase 1 then finds them in the cache. With
+          dc-batch "none" this gives exactly the plain results (same tests, same direction,
+          marginal tests use no residuals); with the parallel modes small differences
+          against C2 are possible (the conditional tests of the variables start in a
+          different order).
+  dc-anm-one-round (variant B', needs dc-anm-batch = true): the ANM statistics of phase 2
+          AND phase 3 in ONE round: both directions of every edge found in phase 1. Same
+          numbers (an ANM statistic does not depend on the order).
 CI tests found in the server cache need no request.
 """
 
@@ -43,7 +54,8 @@ TAU = 2  # phase 2: keep an asymmetric edge if max/min ANM statistic > TAU (hard
 class DCFNCDSearch:
 
     def __init__(self, ask_clients, n_vars, alpha, max_k, n_permutations,
-                 ask_clients_many=None, batch_mode="none", anm_batch=False):
+                 ask_clients_many=None, batch_mode="none", anm_batch=False,
+                 marginal_cap=0, anm_one_round=False):
         """ask_clients(request) -> sorted replies for ONE request (one round).
         ask_clients_many(requests) -> one list of sorted replies per request, all in ONE round
         (needed for the batch modes "parallel-c1" / "parallel-c2" and for anm_batch=True)."""
@@ -53,6 +65,12 @@ class DCFNCDSearch:
             raise ValueError(f"batch_mode must be none, parallel-c1 or parallel-c2, got '{batch_mode}'")
         self.batch_mode = batch_mode
         self.anm_batch = anm_batch
+        if marginal_cap < 0:
+            raise ValueError(f"marginal_cap must be 0 (off) or a positive number, got {marginal_cap}")
+        if anm_one_round and not anm_batch:
+            raise ValueError("anm_one_round needs anm_batch = True")
+        self.marginal_cap = marginal_cap
+        self.anm_one_round = anm_one_round
         self.n_vars = n_vars
         self.alpha = alpha
         self.max_k = max_k
@@ -312,11 +330,30 @@ class DCFNCDSearch:
 
         return pc_results
 
+    def marginal_tests_first(self):
+        """Variant A: all marginal tests (empty Z) of all variables before phase 1, at most
+        marginal_cap tests per round. Each pair once, as X = larger index, Y = smaller index
+        (the direction the plain search computes it). Results go into the CI cache only;
+        the CI-test counter is not changed (phase 1 counts the tests when it uses them)."""
+        requests = []
+        keys = []
+        for i in range(self.n_vars):
+            for j in range(i + 1, self.n_vars):
+                requests.append({"type": "ci", "x": j, "y": i, "z": []})
+                keys.append(self._ci_key(j, i, []))
+        for start in range(0, len(requests), self.marginal_cap):
+            end = min(start + self.marginal_cap, len(requests))
+            self.n_requests += 1
+            all_replies = self.ask_clients_many(requests[start:end])
+            for t in range(end - start):
+                self.ci_cache[keys[start + t]] = self._ci_result(all_replies[t])
+
     # ------------------------------------------------------------------
     # Phase 2: merge the PC sets into a skeleton
     # ------------------------------------------------------------------
 
-    def merge_skeleton(self, pc_results):
+    def merge_skeleton(self, pc_results, stats=None):
+        """stats: ANM statistics already computed (variant B'), else asked here."""
         p = self.n_vars
         skeleton = np.zeros((p, p), dtype=int)
 
@@ -338,7 +375,7 @@ class DCFNCDSearch:
         self.n_asymmetric = len(asymmetric)
 
         # variant B: all ANM statistics of this phase in one round
-        if self.anm_batch:
+        if self.anm_batch and stats is None:
             pairs = []
             for (i, j) in asymmetric:
                 pairs.append((i, j))
@@ -363,13 +400,14 @@ class DCFNCDSearch:
     # Phase 3: orient every edge with ANM
     # ------------------------------------------------------------------
 
-    def orient(self, skeleton):
+    def orient(self, skeleton, stats=None):
+        """stats: ANM statistics already computed (variant B'), else asked here."""
         p = self.n_vars
         direction = np.zeros((p, p), dtype=int)
         self.n_skeleton_edges = int(skeleton.sum() // 2)
 
         # variant B: all ANM statistics of this phase in one round
-        if self.anm_batch:
+        if self.anm_batch and stats is None:
             pairs = []
             for i in range(p):
                 for j in range(i + 1, p):
@@ -397,6 +435,8 @@ class DCFNCDSearch:
 
     def run(self):
         """All three phases -> direction matrix (B_est[i, j] = 1 means i -> j)."""
+        if self.marginal_cap > 0:
+            self.marginal_tests_first()                 # variant A
         if self.batch_mode in ("parallel-c1", "parallel-c2"):
             pc_results = self.phase1_parallel()
         else:
@@ -406,8 +446,20 @@ class DCFNCDSearch:
                 pc_results[target] = pc
         self.n_requests_phase1 = self.n_requests
 
-        skeleton = self.merge_skeleton(pc_results)
-        return self.orient(skeleton)
+        stats = None
+        if self.anm_one_round:
+            # variant B': both directions of every edge found in phase 1, in one round.
+            # Phase 2 needs the asymmetric edges, phase 3 the kept ones (all among these).
+            pairs = []
+            for i in range(self.n_vars):
+                for j in range(i + 1, self.n_vars):
+                    if j in pc_results[i] or i in pc_results[j]:
+                        pairs.append((i, j))
+                        pairs.append((j, i))
+            stats = self.anm_statistics_one_round(pairs)
+
+        skeleton = self.merge_skeleton(pc_results, stats)
+        return self.orient(skeleton, stats)
 
     def rounds_with_b(self):
         """Rounds this run needs with variant B (phases 2 and 3 in one round each), also when

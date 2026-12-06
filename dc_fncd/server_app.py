@@ -11,6 +11,8 @@ Batch mode (run-config key dc-batch):
 (see server_search.py for the details)
 Run-config key dc-anm-batch (true / false): variant B, all ANM statistics of phase 2 in one
 round and all of phase 3 in one round (same numbers as one round each).
+Extras: dc-marginal-cap (variant A, 0 = off) and dc-anm-one-round (variant B'), see
+server_search.py.
 
 No Strategy: the number of rounds depends on the test results (hundreds of rounds),
 so a plain loop over grid.send_and_receive is simpler.
@@ -81,13 +83,20 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
     anm_batch = cfg.get("dc-anm-batch", False)
     if not isinstance(anm_batch, bool):
         raise ValueError(f"[DC-FNCD] dc-anm-batch must be true or false, got '{anm_batch}'")
+    anm_one_round = cfg.get("dc-anm-one-round", False)
+    if not isinstance(anm_one_round, bool):
+        raise ValueError(f"[DC-FNCD] dc-anm-one-round must be true or false, got '{anm_one_round}'")
+    marginal_cap = cfg.get("dc-marginal-cap", 0)
+    if isinstance(marginal_cap, bool) or not isinstance(marginal_cap, int):
+        raise ValueError(f"[DC-FNCD] dc-marginal-cap must be a whole number (0 = off), got '{marginal_cap}'")
 
     B_true = np.loadtxt(os.path.join(data_dir, "B_true.txt"), delimiter=",").astype(int)
     n_vars = B_true.shape[0]
     node_ids = list(grid.get_node_ids())
     print(f"[DC-FNCD] data-dir={data_dir} n_vars={n_vars} clients={len(node_ids)} "
           f"alpha={alpha} L={cfg['n-frequencies']} k_nn={cfg['n-neighbors']} B={n_permutations} "
-          f"batch={batch_mode} anm-batch={anm_batch}")
+          f"batch={batch_mode} anm-batch={anm_batch} anm-one-round={anm_one_round} "
+          f"marginal-cap={marginal_cap}")
 
     round_counter = [0]
 
@@ -179,7 +188,8 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
     t0 = time.time()
     search = DCFNCDSearch(ask_clients, n_vars, alpha, max_k, n_permutations,
                           ask_clients_many=ask_clients_many, batch_mode=batch_mode,
-                          anm_batch=anm_batch)
+                          anm_batch=anm_batch, marginal_cap=marginal_cap,
+                          anm_one_round=anm_one_round)
     B_est = search.run()
     elapsed = time.time() - t0
 
@@ -190,7 +200,8 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
         "=" * 60,
         f"  data-dir      = {data_dir}",
         f"  clients       = {len(node_ids)}   variables = {n_vars}",
-        f"  batch mode    = {batch_mode}   anm batch = {anm_batch}",
+        f"  batch mode    = {batch_mode}   anm batch = {anm_batch}   anm one round = {anm_one_round}"
+        f"   marginal cap = {marginal_cap}",
         f"  true edges    = {int(B_true.sum())}   learned edges = {int(B_est.sum())}",
         f"  SHD           = {shd}",
         f"  F1            = {f1:.4f}",
