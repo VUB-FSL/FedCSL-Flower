@@ -1,4 +1,8 @@
 # FedCSL-Flower — Federated Causal Structure Learning with Flower
+[![Framework](https://img.shields.io/badge/Framework-Flower-FFA500?logo=scikit-learn&logoColor=white)](https://flower.ai)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![DOI](https://zenodo.org/badge/github/1229474695.svg)](https://doi.org/10.5281/zenodo.24938972)
 
 FedCSL learns the structure of a causal DAG from **discrete/categorical** data
 distributed across clients, without sharing raw data. It is a **2-round**
