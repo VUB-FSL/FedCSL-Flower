@@ -99,10 +99,14 @@ def _parse_clusters(text):
 
 
 def _output_dir(cfg):
-    """Same output folder rule as FedCSL (output-dir, or FEDCSL_OUTPUT_DIR)."""
-    out = str(cfg.get("output-dir", ".")) or "."
-    if out == ".":
-        out = os.environ.get("FEDCSL_OUTPUT_DIR", ".")
+    """Same output folder rule as FedCSL (OUTPUT_DIR, output-dir, or FEDCSL_OUTPUT_DIR)."""
+    env_out = os.environ.get("OUTPUT_DIR")
+    if env_out:
+        out = env_out
+    else:
+        out = str(cfg.get("output-dir", ".")) or "."
+        if out == ".":
+            out = os.environ.get("FEDCSL_OUTPUT_DIR", ".")
     output_dir = Path(out)
     output_dir.mkdir(parents=True, exist_ok=True)
     return output_dir

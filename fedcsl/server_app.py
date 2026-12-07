@@ -79,9 +79,13 @@ def _force_dag_by_cycle_breaking(dag: np.ndarray, edge_support: np.ndarray) -> t
 
 
 def _resolve_output_dir(cfg: dict) -> Path:
-    out = str(cfg.get("output-dir", ".")) or "."
-    if out == ".":  # not overridden via run-config → allow env override (HPC/runner)
-        out = os.environ.get("FEDCSL_OUTPUT_DIR", ".")
+    env_out = os.environ.get("OUTPUT_DIR")
+    if env_out:
+        out = env_out
+    else:
+        out = str(cfg.get("output-dir", ".")) or "."
+        if out == ".":  # not overridden via run-config → allow env override (HPC/runner)
+            out = os.environ.get("FEDCSL_OUTPUT_DIR", ".")
     output_dir = Path(out)
     output_dir.mkdir(parents=True, exist_ok=True)
     return output_dir

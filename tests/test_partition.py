@@ -83,9 +83,22 @@ def test_simulation_nonlinear_sem_type_and_noise_scale():
 
 
 def test_get_true_dag_prefers_data_dir(tmp_path):
-    from fedcsl.datasets import get_true_dag
+    from fedcsl.datasets import get_true_dag, resolve_data_dimension
 
     custom_b = np.array([[0, 1, 0], [0, 0, 1], [0, 0, 0]], dtype=np.float32)
     np.save(tmp_path / "B_true.npy", custom_b)
+    np.save(tmp_path / "client_0.npy", np.zeros((20, 3), dtype=np.float32))
     loaded = get_true_dag({"dataset": "simulation", "num-nodes": 10, "data-dir": str(tmp_path)})
     assert np.array_equal(loaded, custom_b)
+    assert resolve_data_dimension({"dataset": "simulation", "num-nodes": 10, "data-dir": str(tmp_path)}) == 3
+
+
+def test_env_var_precedence_for_true_dag_and_data_dir(tmp_path, monkeypatch):
+    from fedcsl.datasets import get_true_dag, resolve_data_dimension
+
+    dag_path = tmp_path / "env_dag.npy"
+    env_b = np.array([[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]], dtype=np.float32)
+    np.save(dag_path, env_b)
+    monkeypatch.setenv("TRUE_DAG_PATH", str(dag_path))
+    assert np.array_equal(get_true_dag({"dataset": "simulation", "num-nodes": 10}), env_b)
+    assert resolve_data_dimension({"dataset": "simulation", "num-nodes": 10}) == 4

@@ -4,6 +4,7 @@ __pycache__/
 *.pyo
 *.pyd
 .pytest_cache/
+.vscode/
 
 # Experiment outputs (regenerated on every run)
 logs/

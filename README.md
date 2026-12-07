@@ -31,8 +31,27 @@ client steps are Python ports of the original MATLAB code, in `fedcsl/csl/`
 > and metrics as FedDAG-Flower** so the two methods can be
 > compared on the same footing (see [Honest comparison](#honest-comparison-with-feddag)).
 
-> ⚠️ **Flower version:** pinned to `flwr==1.29.0`; all results and tests were
-> produced with it.
+> ⚠️ **Flower version:** tested with `flwr>=1.29.0` (reference results were
+> produced with `flwr==1.29.0`).
+
+---
+
+## Execution within Flower (Flower Hub)
+
+This app is compatible with Flower's `ServerApp` / `ClientApp` architecture and can be pulled directly from **Flower Hub**:
+
+```bash
+flwr new @alvieupnext/fedcsl-flower
+cd fedcsl-flower
+flwr run . --stream --federation-config "num-supernodes=5"
+```
+
+The default configuration uses `dataset = "simulation"` so `flwr run .` works **offline out of the box** without requiring benchmark downloads. To switch to FedCSL-HD, pass `--run-config 'algorithm="fedcsl-hd"'`.
+
+> [!WARNING]
+> **Known SuperGrid/PostgreSQL Database Bug:** Deploying to a real-world SuperLink backed by PostgreSQL (such as the managed Flower SuperGrid) may fail with `No dialect-specific insert configured for 'postgresql'` when pushing training messages; this is an upstream Flower SuperLink issue.
+>
+> **Benchmark Downloads in Flower Hub Bundles:** Flower Hub excludes `.npy` / `.bif` data files from published app bundles. In offline or restricted-proxy environments where `bnlearn` / `pgmpy` downloads are blocked, use the default `simulation` dataset or provide your own data via `DATA_DIR` / `FEDERATED_DATA_PATH` and `TRUE_DAG_PATH` environment variables.
 
 ---
 
@@ -207,12 +226,12 @@ internet caveat documented in its header).
 
 ### Bringing your own client data
 
-Setting the `FEDERATED_DATA_PATH` environment variable makes every client load
-that single `.npy`/`.csv` file instead of generating or slicing a partition —
-benchmark names are rounded to integer codes, anything else is discretised with
-`n-bins` / `discretize-strategy`. This bypasses `partition-scheme` and
-`num-samples` entirely, so it is meant for true (non-simulated) deployments, not
-for the FedDAG comparison.
+Environment variables (taking precedence over `run_config`) let real-world SuperNodes and the ServerApp load local files without sharing paths in `pyproject.toml`:
+
+- `FEDERATED_DATA_PATH`: path to a single `.npy`/`.csv` file on each client (bypasses `partition-scheme` and `num-samples`).
+- `DATA_DIR`: folder with pre-generated `client_<id>.npy` (and optional `B_true.npy` / `true_dag.npy`).
+- `TRUE_DAG_PATH`: optional path to the ground-truth DAG (`.npy`/`.csv`) on the server.
+- `OUTPUT_DIR` / `FEDCSL_OUTPUT_DIR`: override where `dag_final.npy`, `test.npy`, and timing reports are written.
 
 ---
 
@@ -225,7 +244,7 @@ for the FedDAG comparison.
 | `max-k` | 3 | max conditioning-set size in HITON-PC |
 | `algorithm` | `fedcsl` | `fedcsl` \| `fedcsl-hd` |
 | `clustering` / `min-vars` / `k-max` / `max-sx` / `clusters` | `auto` / 25 / 20 / 3 / `""` | FedCSL-HD settings, see [`fedcsl_hd/README.md`](fedcsl_hd/README.md) |
-| `dataset` | `child` | `child` \| `sachs` \| `alarm` \| `pigs` \| `link` \| any bnlearn name \| `simulation` \| `custom` (`client_<id>.npy` + `true_dag.npy` in `data-dir`) |
+| `dataset` | `simulation` | `simulation` \| `child` \| `sachs` \| `alarm` \| `pigs` \| `link` \| any bnlearn name \| `custom` (`client_<id>.npy` + `true_dag.npy` in `data-dir`) |
 | `num-clients` | 5 | federated clients (= `num-supernodes`) |
 | `num-samples` | 6000 | **per-client average**; total = `num-samples × num-clients` |
 | `partition-scheme` | `unequal` | `unequal` (Eq. 11) \| `equal` |

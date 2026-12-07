@@ -14,6 +14,7 @@ from .partition import (
     discretize,
     load_partition,
     partition_sizes,
+    resolve_data_dimension,
 )
 from .benchmarks import (
     BENCHMARKS,
@@ -33,7 +34,15 @@ def get_true_dag(run_config: dict) -> np.ndarray:
     If dataset is 'custom', loads true_dag.npy from data-dir (own hand-made graphs).
     """
     dataset = str(run_config.get("dataset", "simulation")).lower()
-    data_dir = str(run_config.get("data-dir", "") or "")
+    true_dag_path = os.environ.get("TRUE_DAG_PATH") or run_config.get("true-dag-path")
+    if true_dag_path and os.path.exists(str(true_dag_path)):
+        p = str(true_dag_path)
+        if p.endswith(".csv"):
+            import pandas as pd
+            return pd.read_csv(p).values.astype(np.float32)
+        return np.load(p).astype(np.float32)
+
+    data_dir = str(os.environ.get("DATA_DIR") or run_config.get("data-dir", "") or "")
 
     # Pre-generated scenarios (Benchmarking-Suite / custom graphs) store their
     # own ground-truth DAG in data-dir; prefer it over regenerating an ER graph.
@@ -73,6 +82,7 @@ __all__ = [
     "load_partition",
     "partition_sizes",
     "discretize",
+    "resolve_data_dimension",
     "get_true_dag",
     "get_benchmark_dag",
     "get_benchmark_node_names",

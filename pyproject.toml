@@ -6,10 +6,11 @@ build-backend = "hatchling.build"
 name = "fedcsl-flower"
 version = "2.0.0"
 description = "FedCSL and FedCSL-HD: Federated Causal Structure Learning with Flower (pure Python)"
+readme = "README.md"
+requires-python = ">=3.10"
 license = "Apache-2.0"
 dependencies = [
-    # Pinned: all results and tests were produced with Flower 1.29.0
-    "flwr[simulation]==1.29.0",
+    "flwr[simulation]>=1.29.0",
     "numpy>=1.24.0",
     # Shared data/eval/visualisation harness (vendored from FedDAG):
     "scipy>=1.7.0",
@@ -17,6 +18,7 @@ dependencies = [
     "scikit-learn>=1.0",
     "bnlearn",
     "pgmpy",
+    "joblib",
     "pandas>=2.1",
     "matplotlib>=3.5",
     "openpyxl>=3.1",
@@ -26,7 +28,7 @@ dependencies = [
 packages = ["fedcsl", "fedcsl_hd"]
 
 [tool.flwr.app]
-publisher = "kamil"
+publisher = "alvieupnext"
 
 [tool.flwr.app.components]
 serverapp = "fedcsl.server_app:app"
@@ -46,7 +48,7 @@ max-sx     = 3          # FedCSL-HD: last PC level in stage 2
 clusters   = ""         # FedCSL-HD: force clusters, e.g. "0,1,2|3,4" (empty = use clustering)
 
 # ── Dataset / DAG (same source of truth as FedDAG → honest comparison) ───────
-dataset      = "child"      # child | sachs | alarm | simulation | custom (data-dir + true_dag.npy)
+dataset      = "simulation" # simulation | child | sachs | alarm | custom (data-dir + true_dag.npy)
 num-nodes    = 10           # only used when dataset = "simulation"
 graph-degree = 1.0
 graph-seed   = 42
@@ -70,7 +72,8 @@ discretize-strategy = "quantile"   # quantile | uniform | kmeans
 # When passed via --run-config, partition.py loads client_<id>.npy from this
 # folder and applies its own discretisation on top (same raw arrays as FedDAG).
 # Empty = original behaviour. See Bechmarking-Suite.
-data-dir   = ""
+data-dir      = ""
+true-dag-path = ""          # optional path to ground-truth DAG (.npy/.csv); overridden by TRUE_DAG_PATH env var
 
 # ── Output / bookkeeping ────────────────────────────────────────────────────
 output-dir = "."            # overridden by run_experiments.py with an absolute path

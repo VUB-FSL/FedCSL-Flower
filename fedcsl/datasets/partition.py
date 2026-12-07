@@ -119,6 +119,43 @@ def is_benchmark_name_safe(dataset: str) -> bool:
         return False
 
 
+def resolve_data_dimension(run_config: dict) -> int:
+    """Resolve the variable count (n_vars), preferring explicitly supplied data.
+
+    Matches FedDAG-Flower's dimension resolution so real-world deployments using
+    ``DATA_DIR`` / ``data-dir``, ``TRUE_DAG_PATH``, or ``FEDERATED_DATA_PATH``
+    never trigger bnlearn downloads just to discover ``n_vars``.
+    """
+    true_dag_path = os.environ.get("TRUE_DAG_PATH") or run_config.get("true-dag-path")
+    if true_dag_path and os.path.exists(str(true_dag_path)):
+        p = str(true_dag_path)
+        if p.endswith(".csv"):
+            import pandas as pd
+            return int(pd.read_csv(p).shape[0])
+        return int(np.load(p, allow_pickle=False, mmap_mode="r").shape[0])
+
+    data_dir = os.environ.get("DATA_DIR") or run_config.get("data-dir")
+    if data_dir:
+        path = os.path.join(str(data_dir), "client_0.npy")
+        if os.path.exists(path):
+            rows = np.load(path, allow_pickle=False, mmap_mode="r")
+            if rows.ndim != 2 or rows.shape[0] < 1 or rows.shape[1] < 1:
+                raise ValueError(f"External client data must be a nonempty 2D matrix: {path}")
+            return int(rows.shape[1])
+
+    local_env_path = os.environ.get("FEDERATED_DATA_PATH")
+    if local_env_path and os.path.exists(local_env_path):
+        if local_env_path.endswith(".csv"):
+            import pandas as pd
+            return int(pd.read_csv(local_env_path, nrows=1).shape[1])
+        return int(np.load(local_env_path, allow_pickle=False, mmap_mode="r").shape[1])
+
+    dataset = str(run_config.get("dataset", "simulation")).lower()
+    if dataset != "custom" and is_benchmark_name_safe(dataset):
+        return len(BENCHMARKS[dataset]["nodes"])
+    return int(run_config["num-nodes"])
+
+
 def load_partition(
     partition_id: int,
     num_partitions: int,
@@ -155,7 +192,7 @@ def load_partition(
         disc_strategy = str(run_config.get("discretize-strategy", "quantile"))
         return discretize(X, n_bins=n_bins, strategy=disc_strategy)
 
-    data_dir = run_config.get("data-dir")
+    data_dir = os.environ.get("DATA_DIR") or run_config.get("data-dir")
     if data_dir:
         n_bins = int(run_config.get("n-bins", 2))
         disc_strategy = str(run_config.get("discretize-strategy", "quantile"))

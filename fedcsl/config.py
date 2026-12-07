@@ -19,7 +19,7 @@ from __future__ import annotations
 # ── Global defaults ──────────────────────────────────────────────────────────
 GLOBAL_DEFAULTS: dict = {
     # Dataset and DAG (same source of truth as FedDAG → honest comparison)
-    "dataset":         "child",      # child | sachs | alarm | simulation
+    "dataset":         "simulation", # simulation | child | sachs | alarm | custom
     "num-nodes":       10,           # only used when dataset == "simulation"
     "graph-degree":    1.0,
     "graph-seed":      42,
