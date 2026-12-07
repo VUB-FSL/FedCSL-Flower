@@ -1,6 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 authors:
+  - family-names: "Yaun"
+    given-names: "Francis"
   - family-names: "Obregon"
     given-names: "Kamila"
   - family-names: "Vargas Guerrero"
