@@ -17,9 +17,11 @@ Design decisions where the paper is underspecified:
 Matrix format: dag[u, v] = 1 means u -> v (same as FedCSL round 2).
 """
 
+import networkx as nx
 import numpy as np
 
 from fedcsl.csl.hill_climb import hill_climb
+from fedcsl_hd.aggregate_server import client_weight
 from fedcsl_hd.stage3 import vote_matrix
 
 
@@ -40,8 +42,14 @@ def client_orient(data, skeleton):
 # ---------------------------------------------------------------------------
 
 # Server: for every skeleton edge, keep the direction with the higher weighted vote.
-def orient_edges(totals, skeleton):
-    """Final DAG from the vote totals (totals[u, v] = vote for u -> v)."""
+def orient_edges(totals, skeleton, total_weight=None):
+    """Final DAG from the vote totals (totals[u, v] = vote for u -> v).
+
+    Because every client returns an acyclic DAG, vote_matrix satisfies:
+        totals[u, v] + totals[v, u] = -2 * sum(W_c for clients that dropped (u, v)) <= 0.
+    When ``total_weight`` (= sum of all client weights) is given, an edge is
+    dropped iff NO client kept it (totals[u, v] + totals[v, u] <= -2 * total_weight).
+    """
 
     n_vars = skeleton.shape[0]
     final = np.zeros((n_vars, n_vars), dtype=bool)
@@ -50,15 +58,33 @@ def orient_edges(totals, skeleton):
     for u in range(n_vars):
       for v in range(u+1, n_vars):
           if skeleton[u,v]:
-            if totals[u, v] <= 0 and totals[v, u] <= 0:
-                continue                 # no client kept this edge
-            
+            if total_weight is not None:
+                if totals[u, v] + totals[v, u] <= -2.0 * float(total_weight) + 1e-9:
+                    continue                 # no client kept this edge
+            elif totals[u, v] < 0 and totals[v, u] < 0:
+                continue                     # fallback when total_weight is not passed
+
             if totals[u, v] > totals[v, u]:
                 final[u, v] = True       # orient as u -> v (higher weighted vote)
             else:
                 final[v, u] = True       # orient as v -> u (higher vote or tie)
 
     return final
+
+
+def break_cycles(adjacency, totals):
+    """Break any Condorcet cycles by removing the weakest-voted edge in each cycle."""
+    dag = np.asarray(adjacency, dtype=bool).copy()
+    while True:
+        g = nx.DiGraph(dag.astype(np.int8))
+        try:
+            cycle = next(nx.simple_cycles(g))
+        except StopIteration:
+            break
+        cycle_edges = list(zip(cycle, cycle[1:] + [cycle[0]]))
+        weakest = min(cycle_edges, key=lambda e: (float(totals[e[0], e[1]]), e[0], e[1]))
+        dag[weakest[0], weakest[1]] = False
+    return dag
 
 
 def is_dag(adjacency):
@@ -112,7 +138,9 @@ def run_stage4(client_data, global_skeleton):
       all_n_samples.append(client_data[c].shape[0])
 
     # 2: server: weighted vote per direction (same vote as stage 3)
-    totals = vote_matrix(all_dags, all_n_samples) 
+    totals = vote_matrix(all_dags, all_n_samples)
+    total_weight = sum(client_weight(n) for n in all_n_samples)
 
-    # 3: keep the direction with more votes per skeleton edge
-    return orient_edges(totals, global_skeleton)
+    # 3: keep the direction with more votes per skeleton edge, then break any cycles
+    dag = orient_edges(totals, global_skeleton, total_weight=total_weight)
+    return break_cycles(dag, totals)

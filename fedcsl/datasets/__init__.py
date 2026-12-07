@@ -33,16 +33,25 @@ def get_true_dag(run_config: dict) -> np.ndarray:
     If dataset is 'custom', loads true_dag.npy from data-dir (own hand-made graphs).
     """
     dataset = str(run_config.get("dataset", "simulation")).lower()
+    data_dir = str(run_config.get("data-dir", "") or "")
+
+    # Pre-generated scenarios (Benchmarking-Suite / custom graphs) store their
+    # own ground-truth DAG in data-dir; prefer it over regenerating an ER graph.
+    if data_dir:
+        for fname in ("B_true.npy", "true_dag.npy"):
+            candidate = os.path.join(data_dir, fname)
+            if os.path.exists(candidate):
+                return np.load(candidate).astype(np.float32)
 
     if dataset == "custom":
-        path = os.path.join(str(run_config.get("data-dir", "")), "true_dag.npy")
+        path = os.path.join(data_dir, "true_dag.npy")
         return np.load(path).astype(np.float32)
 
     if dataset in BENCHMARKS:
         return get_benchmark_dag(dataset)
 
     d            = int(run_config["num-nodes"])
-    graph_degree = float(run_config.get("graph-degree", 2.0))
+    graph_degree = float(run_config.get("graph-degree", 1.0))
     graph_seed   = int(run_config.get("graph-seed",    42))
     n_edges      = int(graph_degree * d)
 

@@ -33,7 +33,7 @@ from fedcsl_hd.aggregate_server import client_weight, merge_skeletons
 from fedcsl_hd.stage1 import unified_clusters
 from fedcsl_hd.stage2 import cluster_start_skeleton
 from fedcsl_hd.stage3 import boundary_points, candidate_nodes, cluster_labels, vote_matrix
-from fedcsl_hd.stage4 import is_dag, orient_edges
+from fedcsl_hd.stage4 import break_cycles, is_dag, orient_edges
 
 
 def run_fedcsl_hd_server(grid, context):
@@ -338,7 +338,9 @@ class FedCSLHDStrategy(Strategy):
             for array, _ in results:
                 dags.append(array.reshape(self.n_vars, self.n_vars) > 0.5)
             totals = vote_matrix(dags, all_n_samples)
-            self.dag = orient_edges(totals, self.global_skeleton)
+            total_weight = sum(client_weight(n) for n in all_n_samples)
+            dag_raw = orient_edges(totals, self.global_skeleton, total_weight=total_weight)
+            self.dag = break_cycles(dag_raw, totals)
             print(f"  [Server] stage4: final DAG {int(self.dag.sum())} arrows, is_dag {is_dag(self.dag)}")
 
         return ArrayRecord([np.array([])]), MetricRecord({})

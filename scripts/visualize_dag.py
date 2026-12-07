@@ -34,7 +34,7 @@ sys.path.insert(0, _ROOT)
 
 from fedcsl.datasets import BENCHMARKS, get_benchmark_node_names, get_true_dag
 from fedcsl.evaluation import MetricsDAG
-from fedcsl.metrics import compute_h
+from fedcsl.metrics import is_dag as is_dag_matrix
 
 
 # ── CSV lookup (optional, only with --id) ────────────────────────────────────
@@ -173,7 +173,7 @@ def main():
         sys.exit(1)
 
     m = MetricsDAG(B_est.copy(), B_true.copy()).metrics
-    is_dag = bool(compute_h(B_est) < 1e-5)
+    is_dag = is_dag_matrix(B_est)
 
     print("\n" + "=" * 40)
     print(f"is_dag  : {'YES' if is_dag else 'NO'}")

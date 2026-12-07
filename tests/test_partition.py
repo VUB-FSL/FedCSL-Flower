@@ -64,3 +64,28 @@ def test_simulation_partition_is_discretised():
     assert X.shape == (sizes[0], 8)
     assert X.dtype.kind == "i"
     assert X.max() <= 3  # discretised into n-bins=4 categories
+
+
+def test_simulation_nonlinear_sem_type_and_noise_scale():
+    base = {"dataset": "simulation", "num-nodes": 6, "num-clients": 2,
+            "num-samples": 200, "data-seed": 7, "graph-seed": 42,
+            "partition-scheme": "equal", "n-bins": 4, "nonlinear-type": "mlp"}
+    X_mlp = load_partition(0, 2, {**base, "sem-type": "mlp"})
+    X_quad = load_partition(0, 2, {**base, "sem-type": "quadratic"})
+    assert not np.array_equal(X_mlp, X_quad), "quadratic must not silently run mlp"
+
+    X_n1 = load_partition(0, 2, {**base, "sem-type": "mlp", "noise-scale": 0.1})
+    X_n2 = load_partition(0, 2, {**base, "sem-type": "mlp", "noise-scale": 10.0})
+    assert not np.array_equal(X_n1, X_n2), "noise-scale must affect simulated data"
+
+    with pytest.raises(ValueError, match="Unknown sem-type"):
+        load_partition(0, 2, {**base, "sem-type": "not-a-sem"})
+
+
+def test_get_true_dag_prefers_data_dir(tmp_path):
+    from fedcsl.datasets import get_true_dag
+
+    custom_b = np.array([[0, 1, 0], [0, 0, 1], [0, 0, 0]], dtype=np.float32)
+    np.save(tmp_path / "B_true.npy", custom_b)
+    loaded = get_true_dag({"dataset": "simulation", "num-nodes": 10, "data-dir": str(tmp_path)})
+    assert np.array_equal(loaded, custom_b)

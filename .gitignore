@@ -6,6 +6,16 @@ __pycache__/
 .pytest_cache/
 
 # Experiment outputs (regenerated on every run)
+logs/
+*.lock
+results/*/_bench_inputs/
+dag_final.npy
+test.npy
+timing_clients.csv
+timing_summary.json
+dag_visualization.png
+data/paper_*/
+data/structure_tests/
 
 
 # data/benchmarks/ IS tracked on purpose: it is the shared, reproducible data

@@ -38,8 +38,8 @@
 # "--mem, --mem-per-cpu ... are mutually exclusive" when the launcher uses
 # --mem=0. For MANUAL use of the .pbs, add --mem-per-cpu=6G to the sbatch.
 #SBATCH --partition=zen4
-#SBATCH --mail-type=BEGIN,END,FAIL
-#SBATCH --mail-user=kami.obregon.4689@gmail.com
+# #SBATCH --mail-type=BEGIN,END,FAIL
+# #SBATCH --mail-user=<your-email>
 
 set -euo pipefail
 source "$(dirname "$0")/hydra_env.pbs" 2>/dev/null || source hpc/hydra_env.pbs

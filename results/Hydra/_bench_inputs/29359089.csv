@@ -1,2 +1,0 @@
-exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bins,data_seed,graph_seed,alpha,max_k,num_rounds,data_dir
-29359089,child,,5,1000,unequal,,,2022,42,0.01,3,,$VSC_DATA/bench-data/child_d_n1000_m5_seed2022_fb732866

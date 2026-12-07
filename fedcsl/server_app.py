@@ -41,7 +41,7 @@ from flwr.serverapp.strategy import Strategy
 from fedcsl.config import resolve_run_config
 from fedcsl.datasets import BENCHMARKS, get_true_dag
 from fedcsl.evaluation import MetricsDAG
-from fedcsl.metrics import compute_h
+from fedcsl.metrics import is_dag as is_dag_matrix
 from fedcsl.task import (
     aggregate_neighbors,
     aggregate_orientations,
@@ -96,7 +96,7 @@ def _save_and_report(dag: np.ndarray, B_true: np.ndarray, cfg: dict, elapsed: fl
     np.save(str(output_dir / "test.npy"), B_true.astype(np.float32))
 
     B_est = (np.abs(dag) > 0).astype(float)
-    is_dag = bool(compute_h(B_est) < 1e-5)
+    is_dag = is_dag_matrix(B_est)
     m = MetricsDAG(B_est.copy(), B_true.copy().astype(float)).metrics
     legacy = evaluate_dag(dag, B_true)
 

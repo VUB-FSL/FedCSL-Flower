@@ -157,10 +157,10 @@ def load_partition(
 
     data_dir = run_config.get("data-dir")
     if data_dir:
-        n_bins = int(run_config.get("n-bins", 4))
+        n_bins = int(run_config.get("n-bins", 2))
         disc_strategy = str(run_config.get("discretize-strategy", "quantile"))
         return _load_from_data_dir(str(data_dir), partition_id, dataset, n_bins, disc_strategy)
-    num_samples = int(run_config.get("num-samples", 1000))
+    num_samples = int(run_config.get("num-samples", 6000))
     data_seed = int(run_config.get("data-seed", 2022))
     scheme = str(run_config.get("partition-scheme", "unequal"))
 
@@ -178,6 +178,12 @@ def load_partition(
         total_needed = n_total
         rng = np.random.default_rng(data_seed)
         replace = total_needed > N_real
+        if replace:
+            logger.warning(
+                "Benchmark '%s': requested %d total samples but cached pool has only %d rows — "
+                "sampling with replacement (duplicates across/within clients may inflate G^2 tests).",
+                dataset, total_needed, N_real,
+            )
         indices = rng.choice(N_real, size=total_needed, replace=replace)
         X_local = X_real[indices[start : start + size_k]]
         return np.rint(X_local).astype(np.int64)
@@ -185,19 +191,28 @@ def load_partition(
     # ── Simulation (continuous SEM → discretise) ─────────────────────────────
     d            = int(run_config["num-nodes"])
     graph_seed   = int(run_config.get("graph-seed",   42))
-    graph_degree = float(run_config.get("graph-degree", 2.0))
+    graph_degree = float(run_config.get("graph-degree", 1.0))
     w_min        = float(run_config.get("w-min",       0.5))
     w_max        = float(run_config.get("w-max",       2.0))
-    n_bins       = int(run_config.get("n-bins",        4))
+    noise_scale  = float(run_config.get("noise-scale", 1.0))
+    n_bins       = int(run_config.get("n-bins",        2))
     disc_strategy = str(run_config.get("discretize-strategy", "quantile"))
 
-    method = str(run_config.get("sem-type", "linear"))
-    if method not in ("linear", "nonlinear"):
-        if method in ("mlp", "gp", "mim", "gp-add", "quadratic"):
-            method = "nonlinear"
-        else:
-            method = "linear"
-    nl_type = str(run_config.get("nonlinear-type", "gp"))
+    raw_sem = str(run_config.get("sem-type", "linear")).lower()
+    if raw_sem == "linear":
+        method = "linear"
+        nl_type = str(run_config.get("nonlinear-type", "mlp")).lower()
+    elif raw_sem == "nonlinear":
+        method = "nonlinear"
+        nl_type = str(run_config.get("nonlinear-type", "mlp")).lower()
+    elif raw_sem in ("mlp", "gp", "mim", "gp-add", "quadratic"):
+        method = "nonlinear"
+        nl_type = raw_sem
+    else:
+        raise ValueError(
+            f"Unknown sem-type '{raw_sem}'. Expected 'linear', 'nonlinear', "
+            f"or one of 'mlp', 'gp', 'mim', 'gp-add', 'quadratic'."
+        )
 
     n_edges = int(graph_degree * d)
     B_true, W_all = DAG.er_graph(
@@ -220,7 +235,7 @@ def load_partition(
         n=size_k,
         method=method,
         sem_type=nl_type if method == "nonlinear" else "gauss",
-        noise_scale=1.0,
+        noise_scale=noise_scale,
         seed=data_seed + partition_id,
     )
     X_cont = sim.X.astype(np.float32)

@@ -1,2 +1,0 @@
-exp_id,dataset,num_nodes,num_clients,num_samples,partition_scheme,sem_type,n_bins,data_seed,graph_seed,alpha,max_k,num_rounds,data_dir
-1355173692,sachs,,5,1000,unequal,,,2029,42,0.01,3,,** The server may need to be upgraded. See https://openssh.com/pq.html/bench-data/sachs_d_n1000_m5_seed2029_7c39597c

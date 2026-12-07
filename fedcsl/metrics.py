@@ -1,6 +1,7 @@
 """fedag/metrics.py: Evaluation metrics for causal DAG recovery."""
 
 from scipy.linalg import expm as scipy_expm
+import networkx as nx
 import numpy as np
 
 
@@ -18,8 +19,10 @@ def threshold_W(W: np.ndarray, threshold: float = 0.05) -> np.ndarray:
 
 
 def is_dag(W: np.ndarray, threshold: float = 0.05, h_tol: float = 1e-5) -> bool:
+    """Return True iff the thresholded directed graph is acyclic (exact O(V + E) check)."""
     B = threshold_W(W, threshold)
-    return bool(compute_h(B) < h_tol)
+    G = nx.from_numpy_array(B != 0, create_using=nx.DiGraph)
+    return bool(nx.is_directed_acyclic_graph(G))
 
 
 def compute_h(W: np.ndarray, square: bool = True) -> float:
@@ -32,9 +35,10 @@ def compute_h(W: np.ndarray, square: bool = True) -> float:
 
     Both are 0 iff the (thresholded) graph is acyclic.
     """
-    d = W.shape[0]
-    mask = 1.0 - np.eye(d, dtype=np.float32)
-    Wm = W * mask
+    W64 = np.asarray(W, dtype=np.float64)
+    d = W64.shape[0]
+    mask = 1.0 - np.eye(d, dtype=np.float64)
+    Wm = W64 * mask
     A = Wm * Wm if square else Wm
     return float(np.trace(scipy_expm(A)) - d)
 

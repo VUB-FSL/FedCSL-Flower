@@ -36,7 +36,7 @@ sys.path.insert(0, PROJECT_DIR)
 
 from fedcsl.config import GLOBAL_DEFAULTS
 from fedcsl.evaluation import MetricsDAG
-from fedcsl.metrics import compute_h
+from fedcsl.metrics import is_dag as is_dag_matrix
 
 # CSV columns (hyphen config keys → underscore CSV columns).
 EXPERIMENTS_COLUMNS = [
@@ -107,7 +107,7 @@ def compute_metrics_from_npy(output_dir: str) -> dict:
     m = MetricsDAG(B_est.copy(), B_true_bin.copy()).metrics
     return {
         "num_nodes": int(B_est.shape[0]),
-        "is_dag": bool(compute_h(B_est) < 1e-5),
+        "is_dag": is_dag_matrix(B_est),
         "shd": int(m["shd"]), "tpr": m["tpr"], "fdr": m["fdr"], "fpr": m["fpr"],
         "f1": m["F1"], "gscore": m["gscore"],
         "precision": m["precision"], "recall": m["recall"],

@@ -15,10 +15,11 @@ import os
 import numpy as np
 import pytest
 
+from fedcsl_hd.aggregate_server import client_weight
 from fedcsl_hd.stage1 import pef_cluster, run_stage1
 from fedcsl_hd.stage2 import run_stage2
-from fedcsl_hd.stage3 import run_stage3
-from fedcsl_hd.stage4 import is_dag, orient_edges, run_stage4
+from fedcsl_hd.stage3 import run_stage3, vote_matrix
+from fedcsl_hd.stage4 import break_cycles, is_dag, orient_edges, run_stage4
 
 REF_DIR = os.environ.get("FEDCSL_REFERENCE_DIR")
 
@@ -85,10 +86,41 @@ def test_orient_edges_cases():
 
 def test_orient_edges_tie_goes_to_v_u():
     skel = make_skeleton(2, [(0, 1)])
-    totals = np.zeros((2, 2))
-    totals[0, 1] = totals[1, 0] = 3          # tie
-    final = orient_edges(totals, skel)
-    assert final[1, 0] and not final[0, 1], "paper: otherwise v -> u"
+    # Real vote_matrix tie: 2 equal-weight clients, 100% keep edge, split 0->1 vs 1->0
+    dags = [make_dag(2, [(0, 1)]), make_dag(2, [(1, 0)])]
+    n_samples = [1000, 1000]
+    totals = vote_matrix(dags, n_samples)
+    total_w = sum(client_weight(n) for n in n_samples)
+    final = orient_edges(totals, skel, total_weight=total_w)
+    assert final[1, 0] and not final[0, 1], "paper: tie goes to v -> u (must not drop edge)"
+
+
+def test_orient_edges_split_vote_not_dropped():
+    skel = make_skeleton(2, [(0, 1)])
+    # 2 clients keep edge (split directions), 1 small client drops it -> edge must stay as 0 -> 1
+    dags = [make_dag(2, [(0, 1)]), make_dag(2, [(1, 0)]), np.zeros((2, 2), dtype=bool)]
+    n_samples = [5000, 4000, 100]
+    totals = vote_matrix(dags, n_samples)
+    total_w = sum(client_weight(n) for n in n_samples)
+    final = orient_edges(totals, skel, total_weight=total_w)
+    assert final[0, 1] and not final[1, 0], "higher-voted direction 0 -> 1 must be kept"
+
+    # When NO client keeps the edge, it is dropped
+    empty_totals = vote_matrix([np.zeros((2, 2), dtype=bool)] * 3, n_samples)
+    dropped = orient_edges(empty_totals, skel, total_weight=total_w)
+    assert not dropped[0, 1] and not dropped[1, 0]
+
+
+def test_break_cycles_resolves_condorcet_cycle():
+    # 3-cycle 0 -> 1 -> 2 -> 0 with weakest edge 2 -> 0
+    cyc = make_dag(3, [(0, 1), (1, 2), (2, 0)])
+    totals = np.zeros((3, 3))
+    totals[0, 1] = 10.0
+    totals[1, 2] = 8.0
+    totals[2, 0] = 2.0
+    fixed = break_cycles(cyc, totals)
+    assert is_dag(fixed)
+    assert fixed[0, 1] and fixed[1, 2] and not fixed[2, 0]
 
 
 # ---------------------------------------------------------------------------

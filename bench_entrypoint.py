@@ -59,15 +59,25 @@ def _spec_to_config(spec: dict, data_dir: str) -> tuple[dict, int | None]:
     if spec.get("dataset") == "simulation":
         if spec.get("num_nodes") is not None:
             cfg["num-nodes"] = spec["num_nodes"]
+        if spec.get("graph_degree") is not None:
+            cfg["graph-degree"] = spec["graph_degree"]
+        if spec.get("noise_scale") is not None:
+            cfg["noise-scale"] = spec["noise_scale"]
+        if spec.get("w_min") is not None:
+            cfg["w-min"] = spec["w_min"]
+        if spec.get("w_max") is not None:
+            cfg["w-max"] = spec["w_max"]
         cfg["sem-type"] = spec.get("sem_type")
         if "n-bins" in extra:
             cfg["n-bins"] = extra["n-bins"]
+        if "discretize-strategy" in extra:
+            cfg["discretize-strategy"] = extra["discretize-strategy"]
     if "alpha" in extra:
         cfg["alpha"] = extra["alpha"]
     if "max-k" in extra:
         cfg["max-k"] = extra["max-k"]
     # Algorithm choice + FedCSL-HD settings (default: FedCSL, as in pyproject.toml)
-    for key in ("algorithm", "clustering", "min-vars", "k-max", "max-sx"):
+    for key in ("algorithm", "clustering", "min-vars", "k-max", "max-sx", "clusters"):
         if key in extra:
             cfg[key] = extra[key]
     if spec.get("num_rounds"):

@@ -48,7 +48,7 @@ def is_benchmark_name(name: str) -> bool:
 # Memory caches to avoid redundant computations within the same process. These are populated on demand.
 _dag_cache: dict[str, np.ndarray] = {}
 _node_names_cache: dict[str, list[str]] = {}
-_data_cache_real: dict[str, np.ndarray] = {}
+_data_cache_real: dict[tuple[str, int], np.ndarray] = {}
 _bif_model_cache: dict[str, dict] = {}  # name → full bn.import_DAG dict (for sampling)
 
 
@@ -230,22 +230,28 @@ BENCHMARKS = _BenchmarkInfo(BENCHMARK_SPECS)
 def _load_benchmark_data(name: str, n_total: int = 5000) -> np.ndarray:
     
     key = name.lower()
+    cache_key = (key, int(n_total))
 
-    # 1. Cache in memory 
-    if key in _data_cache_real:
-        return _data_cache_real[key]
+    # 1. Cache in memory (keyed by benchmark name AND sample count)
+    if cache_key in _data_cache_real:
+        return _data_cache_real[cache_key]
 
     # 2. Disk cache: if we've already generated the data, load it directly
     os.makedirs(_BENCHMARK_CACHE_DIR, exist_ok=True)
     disk_path = os.path.join(_BENCHMARK_CACHE_DIR, f"{key}_{n_total}.npy")
     if os.path.exists(disk_path):
         arr = np.load(disk_path)
-        _data_cache_real[key] = arr
-        logger.info(
-            "Benchmark '%s': loaded %d samples from disk cache (%s).",
-            key, len(arr), disk_path,
+        if key in _BENCHMARKS_WITH_REAL_DATA or len(arr) >= n_total:
+            _data_cache_real[cache_key] = arr
+            logger.info(
+                "Benchmark '%s': loaded %d samples from disk cache (%s).",
+                key, len(arr), disk_path,
+            )
+            return arr
+        logger.warning(
+            "Benchmark '%s': disk cache '%s' has only %d rows (< requested %d) — regenerating.",
+            key, disk_path, len(arr), n_total,
         )
-        return arr
 
     # 3 / 4. For the first time loading: try bnlearn's real data if available,
     #  otherwise generate synthetic data via CPD sampling.
@@ -316,7 +322,7 @@ def _load_benchmark_data(name: str, n_total: int = 5000) -> np.ndarray:
         key, arr.shape[0], arr.shape[1], disk_path,
     )
 
-    _data_cache_real[key] = arr
+    _data_cache_real[cache_key] = arr
     return arr
 
 # Load real data for the specified benchmark and return a partition for the given client.
