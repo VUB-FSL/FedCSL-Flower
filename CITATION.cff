@@ -8,7 +8,7 @@ authors:
   - family-names: "Vargas Guerrero"
     given-names: "Alvaro"
 title: "FedCSL-Flower: Federated Causal Structure Learning with Flower"
-version: 2.0.0
+version: 1.0.0
 date-released: 2026-08-05
 url: "https://github.com/VUB-FSL/FedCSL-Flower"
 license: "Apache-2.0"
