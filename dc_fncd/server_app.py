@@ -152,7 +152,7 @@ def run_dc_fncd_server(grid: Grid, context: Context) -> None:
 
     def ask_clients_many(requests):
         """Several requests of ONE type in ONE round -> per request, one reply dict per client.
-        CI tests (batch modes) or ANM statistics (dc-anm-batch)."""
+        CI tests (batch modes) or ANM statistics (dc-anm-batch). `requests` must not be empty."""
         if requests[0]["type"] == "ci":
             xs = []
             ys = []

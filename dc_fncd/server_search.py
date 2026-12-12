@@ -11,7 +11,7 @@ Follows Guo's IntegratedFederatedCausalDiscovery + PrivacyPreservingServer
   phase 2: symmetric edges kept; an asymmetric edge is kept if max/min ANM statistic > 2
   phase 3: every edge oriented by ANM (smaller statistic = causal direction)
 
-Two modes for phase 1 (run-config key dc-batch):
+Three modes for phase 1 (run-config key dc-batch):
   "none"     : plain port, one request (= one Flower round) per CI test, targets one after
                the other, like Guo's code.
   "parallel-c1" : (variant C1) the per-variable searches run side by side (paper,
@@ -57,8 +57,9 @@ class DCFNCDSearch:
                  ask_clients_many=None, batch_mode="none", anm_batch=False,
                  marginal_cap=0, anm_one_round=False):
         """ask_clients(request) -> sorted replies for ONE request (one round).
-        ask_clients_many(requests) -> one list of sorted replies per request, all in ONE round
-        (needed for the batch modes "parallel-c1" / "parallel-c2" and for anm_batch=True)."""
+        ask_clients_many(requests) -> one list of sorted replies per request, all in ONE round 
+        (needed for the batch modes "parallel-c1" / "parallel-c2" and for anm_batch=True
+        and for marginal_cap > 0)."""
         self.ask_clients = ask_clients
         self.ask_clients_many = ask_clients_many
         if batch_mode not in ("none", "parallel-c1", "parallel-c2"):
@@ -79,9 +80,9 @@ class DCFNCDSearch:
         self.ci_cache = {}      # (min(X,Y), max(X,Y), sorted Z) -> (p-value, statistic, independent)
         self.n_ci_tests = 0     # counted like Guo: cached tests included
         self.n_requests = 0     # rounds actually sent (phase 1 + phases 2 and 3)
-        self.n_requests_phase1 = 0
+        self.n_requests_phase1 = 0  # rounds before phase 2 (variant A rounds + phase 1)
         self.n_asymmetric = 0   # asymmetric edges checked in phase 2 (for the round count of variant B)
-        self.n_skeleton_edges = 0
+        self.n_skeleton_edges = 0   # edges after phase 2 (for the round count of variant B)
 
     # ------------------------------------------------------------------
     # Statistics from the client replies
@@ -271,7 +272,8 @@ class DCFNCDSearch:
         in the cache are answered at once (no round). The remaining tests go to the clients
         together in ONE round; if two targets need the same cached entry in the same round
         (e.g. X-Y and Y-X), it is asked once, in the direction of the lower target index
-        (the target that asks it first in the plain order).
+        (the target that asks it first in the plain order). In "parallel-c2" a marginal 
+        test (empty Z) is always asked as X = larger index, Y = smaller index.
         Returns {target: pc}.
         """
         steps = {}

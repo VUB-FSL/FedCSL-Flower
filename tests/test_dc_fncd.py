@@ -6,14 +6,13 @@ seconds. Data: a tiny nonlinear dataset made here (5 variables, 3 clients), so t
 do not need Guo's example data or a data generator run.
 
 What is tested:
-1. plain mode finds the true skeleton of the tiny dataset
+1. plain mode finds the true graph (skeleton and directions) of the tiny dataset
 2. variant B (dc-anm-batch), B' (dc-anm-one-round) and A (dc-marginal-cap) never change
    the result of plain mode (same graph, same number of CI tests), only the rounds
 3. the batch modes (parallel-c1 / parallel-c2, with B, B' and A) give the same graph as
    plain on this dataset, with fewer rounds; C2 also needs the same number of CI tests as
-   plain here. Note: for C1/C2
-   this is not guaranteed in general (see server_search.py), so this checks that nothing
-   changed on this data.
+   plain here. Note: for C1/C2 this is not guaranteed in general (see server_search.py), 
+   so this checks that nothing changed on this data.
 4. plain, C2 and A send every marginal test as X = larger index (Guo's direction), C1 not
 5. wrong settings are rejected
 
@@ -99,13 +98,13 @@ def plain(data):
     return run_search(clients, batch_mode="none")
 
 
-def test_plain_finds_true_skeleton(data, plain):
+def test_plain_finds_true_graph(data, plain):
     _, B_true = data
     search, B_est = plain
     print(f"\nplain: {search.n_ci_tests} CI tests, {search.n_requests} rounds")
     print("true edges   :", [tuple(e) for e in np.argwhere(B_true == 1).tolist()])
     print("learned edges:", [tuple(e) for e in np.argwhere(B_est == 1).tolist()])
-    assert np.array_equal(skeleton(B_est), skeleton(B_true))
+    assert np.array_equal(B_est, B_true)
 
 
 @pytest.mark.parametrize("settings", [

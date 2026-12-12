@@ -7,7 +7,8 @@ Its data never leaves the client.
 Request types:
   "ci"       : one CI test (plain mode)
   "anm"      : one ANM statistic
-  "ci_batch" : several CI tests in one round (batch modes "parallel-c1" / "parallel-c2").
+  "ci_batch" : several CI tests in one round (batch modes "parallel-c1" / "parallel-c2",
+               and dc-marginal-cap > 0).
                The tests are answered one after the other IN THE ORDER SENT, so the
                residual cache of this client changes in a fixed order.
   "anm_batch": several ANM statistics in one round (dc-anm-batch = true), answered in order.
@@ -115,7 +116,7 @@ def train_dc_fncd(msg: Message, context: Context) -> Message:
 
     metrics = MetricRecord({
         "client-idx": float(client_idx),   # the server sorts the replies by this
-        "n-samples": float(reply["n_samples"]),
+        "n-samples": float(reply["n_samples"]),   # same for every test (this client's samples); batches are never empty
     })
     content = RecordDict({"arrays": ArrayRecord(arrays), "metrics": metrics})
     return Message(content=content, reply_to=msg)
