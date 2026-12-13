@@ -26,6 +26,10 @@ client steps are Python ports of the original MATLAB code, in `fedcsl/csl/`
 > method for high-dimensional data, is implemented in the same project
 > (`fedcsl_hd/`). Select it with the config key `algorithm="fedcsl-hd"`; details
 > in [`fedcsl_hd/README.md`](fedcsl_hd/README.md).
+>
+> **DC-FNCD** (Guo et al., KDD '26), federated causal discovery for continuous
+> nonlinear data, is also implemented (`dc_fncd/`). Select it with
+> `algorithm="dc-fncd"`; details in [DC-FNCD](#dc-fncd).
 
 > **v2.0** integrates the **same benchmark/simulation data pipeline, partition
 > and metrics as FedDAG-Flower** so the two methods can be
@@ -223,8 +227,9 @@ for the FedDAG comparison.
 | `num-server-rounds` | 2 | FedCSL is always 2 rounds |
 | `alpha` | 0.01 | G² CI-test significance |
 | `max-k` | 3 | max conditioning-set size in HITON-PC |
-| `algorithm` | `fedcsl` | `fedcsl` \| `fedcsl-hd` |
+| `algorithm` | `fedcsl` | `fedcsl` \| `fedcsl-hd` \| `dc-fncd` |
 | `clustering` / `min-vars` / `k-max` / `max-sx` / `clusters` | `auto` / 25 / 20 / 3 / `""` | FedCSL-HD settings, see [`fedcsl_hd/README.md`](fedcsl_hd/README.md) |
+| `dc-alpha` / `n-frequencies` / `n-neighbors` / `n-permutations` / `random-state` / `dc-batch` / `dc-anm-batch` / `dc-anm-one-round` / `dc-marginal-cap` | see [DC-FNCD](#dc-fncd) | DC-FNCD settings |
 | `dataset` | `child` | `child` \| `sachs` \| `alarm` \| `pigs` \| `link` \| any bnlearn name \| `simulation` \| `custom` (`client_<id>.npy` + `true_dag.npy` in `data-dir`) |
 | `num-clients` | 5 | federated clients (= `num-supernodes`) |
 | `num-samples` | 6000 | **per-client average**; total = `num-samples × num-clients` |
@@ -237,7 +242,7 @@ for the FedDAG comparison.
 | `nonlinear-type` | `mlp` | non-linear SEM kernel when `sem-type` is non-linear |
 | `noise-scale` / `w-min` / `w-max` | 1.0 / 0.5 / 2.0 | simulation noise and edge-weight range |
 | `data-seed` / `graph-seed` | 2022 / 42 | reproducibility |
-| `data-dir` | `""` | folder with pre-generated `client_<id>.npy` (Bechmarking-Suite); empty = generate/slice normally |
+| `data-dir` | `""` | folder with pre-generated `client_<id>.npy` (Bechmarking-Suite); empty = generate/slice normally; DC-FNCD: `B_true.txt` + `client_<k>.txt`, see [DC-FNCD](#dc-fncd) |
 | `output-dir` | `.` | where `dag_final.npy` / `test.npy` / timing files are written (runner overrides it with an absolute path; `FEDCSL_OUTPUT_DIR` is the env fallback) |
 | `machine` | `PC` | sub-folder under `results/` and `models/` |
 
@@ -420,6 +425,52 @@ read without surprises.
 
 ---
 
+## DC-FNCD
+
+Flower port of DC-FNCD ("Federated Nonlinear Causal Discovery via Divide-and-Conquer
+Learning", Guo et al., KDD '26), following Guo's code `Code_DC_FNCD/dc_fncd_speed.py`
+step by step. Code in `dc_fncd/`: `server_search.py` (search, no Flower),
+`server_app.py` / `client_app.py` (Flower), `client_stats.py` (client maths),
+`generate.py` (synthetic data, paper Appendix B).
+
+DC-FNCD is run with `flwr run` only; it is not yet in `scripts/run_experiments.py`
+or `bench_entrypoint.py`.
+
+Generate data (IID or Non-IID, d variables, K clients):
+
+```bash
+python -m dc_fncd.generate --setting iid --d 20 --K 10 --seed 108 --out data/dc_fncd/iid_d20_K10_seed108
+```
+
+A data folder holds `B_true.txt` (true DAG), one `client_<k>.txt` per client
+(comma-separated) and `metadata.json` (generator settings).
+
+Run (use absolute paths; `num-supernodes` = number of clients in the data):
+
+```bash
+flwr run . --stream --federation-config "num-supernodes=10" --run-config "algorithm='dc-fncd' data-dir='C:/path/to/FedCSL-Flower/data/dc_fncd/iid_d20_K10_seed108' output-dir='C:/path/to/FedCSL-Flower/results/dc_fncd_out'"
+```
+
+Output in `output-dir`: `B_est.txt` (B_est[i, j] = 1 means i -> j) and `dc_fncd_result.txt`
+(SHD, F1, TPR, FDR, CI tests, rounds, time).
+
+Settings (`pyproject.toml`, defaults = paper Table 2; Guo's code defaults in brackets):
+`dc-alpha` 0.05 (0.01), `n-frequencies` L 100 (200), `n-neighbors` k_nn 5 (15),
+`n-permutations` B 200, `max-k` 3, `random-state` 123.
+
+Batch mode (fewer Flower rounds; all off by default = one round per test, like Guo's code):
+
+| Key | Values | What it does |
+|---|---|---|
+| `dc-batch` | `none` \| `parallel-c1` \| `parallel-c2` | phase 1: all variables search side by side, one test per variable per round. `parallel-c2` computes marginal tests in Guo's direction (recommended; same graph as `none` on 19/21 datasets in our laptop check) |
+| `dc-anm-batch` | `false` \| `true` | phases 2 and 3: all ANM tests of a phase in one round (always the same result) |
+| `dc-anm-one-round` | `false` \| `true` | phases 2 and 3 together in one round (needs `dc-anm-batch = true`) |
+| `dc-marginal-cap` | `0` (off) \| N | all marginal tests first, at most N per round |
+
+Tests: see [Tests](#tests).
+
+---
+
 ## Tests
 
 The tests need `pytest` (`pip install pytest`). Most of them compare the Python
@@ -434,8 +485,9 @@ python -m pytest tests fedcsl_hd/tests -q -rs
 
 - `tests/` — FedCSL: G² test, HITON-PC, client weight, hill climbing, offline vs Flower, partition, metrics.
 - `fedcsl_hd/tests/` — FedCSL-HD: each stage, the pipeline, offline vs Flower.
+- `tests/test_dc_fncd.py` — DC-FNCD: batch modes vs plain, marginal-test direction, round counts (no fixtures needed).
 
-With the fixtures: **118 passed**. Without `FEDCSL_REFERENCE_DIR` the fixture
+With the fixtures: **133 passed**. Without `FEDCSL_REFERENCE_DIR` the fixture
 tests are skipped and only the pure-Python tests run.
 
 ---
@@ -456,6 +508,7 @@ FedCSL-Flower/
 │   ├── evaluation.py         # MetricsDAG  (vendored from FedDAG)
 │   └── metrics.py            # compute_h / is_dag  (vendored from FedDAG)
 ├── fedcsl_hd/                # FedCSL-HD (stages 1-4, Flower apps, tests) — see its README
+├── dc_fncd/                  # DC-FNCD: Flower port of Guo's code, batch modes, data generator — see "DC-FNCD" above
 ├── scripts/
 │   ├── run_experiments.py    # runner: CSV + ids + flwr run + metrics-from-npy + viz
 │   ├── prepare_benchmark.py  # pre-build DAG/data caches for large benchmarks
@@ -465,7 +518,7 @@ FedCSL-Flower/
 │   └── structure_tests*.py   # small known graphs (collider / fork / chain)
 ├── bench_entrypoint.py       # Bechmarking-Suite contract (run / resources)
 ├── hpc/                      # Hydra/SLURM setup, jobs and env_setup.sh
-├── tests/                    # pytest (FedCSL)
+├── tests/                    # pytest (FedCSL, DC-FNCD)
 ├── results/<machine>/        # generated: results.csv, experiments.csv, timing_summary.csv, timing/
 ├── models/<machine>/         # generated: dag_<id>.npy, test_<id>.npy, visualization_<id>.png
 └── pyproject.toml
