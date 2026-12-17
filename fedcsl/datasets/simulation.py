@@ -36,7 +36,11 @@ class DAG(object):
     def _random_permutation(M):
         # np.random.permutation permutes first axis only
         P = np.random.permutation(np.eye(M.shape[0]))
-        return P.T @ M @ P
+        # P is a permutation matrix, so P.T @ M @ P is a pure index permutation:
+        # (P.T @ M @ P)[a, b] == M[perm[a], perm[b]] with perm = P.argmax(axis=0).
+        # The astype keeps the dtype the dense matmul produced (promotion with float64).
+        perm = P.argmax(axis=0)
+        return M[perm][:, perm].astype(np.result_type(M.dtype, P.dtype), copy=False)
 
     @staticmethod
     def _random_acyclic_orientation(B_und):
