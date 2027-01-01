@@ -102,3 +102,12 @@ def test_env_var_precedence_for_true_dag_and_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("TRUE_DAG_PATH", str(dag_path))
     assert np.array_equal(get_true_dag({"dataset": "simulation", "num-nodes": 10}), env_b)
     assert resolve_data_dimension({"dataset": "simulation", "num-nodes": 10}) == 4
+
+
+@pytest.mark.parametrize("samples, clients", [(1000, 8), (13, 12), (1, 5)])
+def test_unequal_partitions_use_the_whole_pool(samples, clients):
+    sizes = partition_sizes(samples, clients, "unequal")
+    assert len(sizes) == clients
+    assert sum(sizes) == samples * clients
+    assert min(sizes) >= 1
+    assert sizes == sorted(sizes)

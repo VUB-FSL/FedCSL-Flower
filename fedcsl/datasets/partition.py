@@ -40,7 +40,9 @@ def partition_sizes(num_samples: int, num_partitions: int, scheme: str = "unequa
     * ``"unequal"`` -> arithmetic progression replicating MATLAB's
       ``split_dataset.m``: client 0 holds the least data, client m-1 the most.
       ``n1 = total // (2m)``, ``d = (2*(total - m*n1)) // (m*(m-1))``,
-      ``size_k = n1 + d*k``. (Integer floor division, exactly like the .m file.)
+      ``size_k = n1 + d*k``. Keep the same boundaries until the last client,
+      which receives any rows left by integer division. With one sample
+      per client, only an equal split can keep all partitions nonempty.
     """
     m = int(num_partitions)
     total = int(num_samples) * m
@@ -50,10 +52,14 @@ def partition_sizes(num_samples: int, num_partitions: int, scheme: str = "unequa
         sizes = [int(num_samples)] * m
         sizes[-1] += total - sum(sizes)  # absorb rounding remainder
         return sizes
-    # unequal — exact replica of split_dataset.m
+    if num_samples == 1:
+        return [1] * m
+    # Use the split_dataset.m progression for the first m - 1 clients.
     n1 = total // (2 * m)
     d = (2 * (total - m * n1)) // (m * (m - 1))
-    return [n1 + d * k for k in range(m)]
+    sizes = [n1 + d * k for k in range(m)]
+    sizes[-1] += total - sum(sizes)
+    return sizes
 
 
 def discretize(X: np.ndarray, n_bins: int = 4, strategy: str = "quantile") -> np.ndarray:
